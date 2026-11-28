@@ -59,7 +59,7 @@ Legend: **Done** means implemented and exercised by tests or screenshots. **Stub
 
 ## Not done / not verified
 
-- **Docker Compose stack:** the files exist and `docker compose config` passes, but the images were **not built or run**, so Postgres has not been exercised. All tests run on SQLite.
+- **Docker Compose stack:** built and run on 2026-11-28 with Postgres (sample-role sign-in, seeded baseline run and a live AI Commander answer checked by hand). The automated tests still run on SQLite only.
 - **Redis / separate worker:** not implemented. The in-process bounded executor is a documented single-instance limitation: running jobs are lost on restart and marked failed on the next start.
 - **PostGIS:** not used. Geometry is GeoJSON in a JSON column and spatial work happens in the application layer.
 - **TypeScript client types from OpenAPI:** not generated. `packages/contracts/openapi.json` exists, and the web app uses hand-written types in `src/lib/api.ts`.
@@ -73,7 +73,7 @@ Legend: **Done** means implemented and exercised by tests or screenshots. **Stub
 
 - **Map engine:** MapLibre globe + 2.5-D map instead of Cesium/Three.js. One engine serves both the globe and the maps.
 - **TypeScript:** 6.0.3, because typescript-eslint does not support TS 7 yet.
-- **Database:** SQLite by default, which the spec allows as a labelled single-instance demo. Postgres is supported via compose but unverified.
+- **Database:** SQLite by default, which the spec allows as a labelled single-instance demo. Postgres is used by the compose stack, which was run by hand; the tests do not cover it.
 - **AI Commander:** a global drawer. `/commander` redirects to `/mission`.
 - **Playwright browser:** the bundled browser cache was incomplete on this machine, so tests run with `PW_CHANNEL=chrome`, which uses the installed Chrome headlessly with a throwaway profile.
 

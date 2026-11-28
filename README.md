@@ -45,7 +45,7 @@ Every reply says which one answered. For a model it shows the model id **reporte
 ### Docker Compose (production-like)
 
 ```bash
-SESSION_SECRET=$(openssl rand -hex 32) POSTGRES_PASSWORD=change-me docker compose -f infra/docker-compose.yml up --build
+SESSION_SECRET=$(openssl rand -hex 32) POSTGRES_PASSWORD=change-me docker compose -f infra/docker-compose.yml --env-file .env up --build
 # open http://localhost:8080
 ```
 
@@ -55,7 +55,7 @@ The stack has three services:
 - **api**: FastAPI as a non-root user, with a read-only root filesystem and a volume for run artifacts.
 - **db**: postgres:16.
 
-The api and db services sit on an internal network. **Not verified:** the compose file passes `docker compose config`, but the images were not built or run during development (see TASKS.md).
+The api and db services have no published port. The api also has outbound network access (AI provider, live wind). `--env-file .env` passes the `AI_*` settings; without it the stack runs on the rule parser. For a public host set `PUBLIC_APP_ORIGIN` to the site's origin. The stack was built and run on 2026-11-28: demo sign-in, demo data load and a live AI call were checked by hand against the stack; the automated tests still run on SQLite only.
 
 ## What a judge sees in five minutes
 

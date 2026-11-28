@@ -24,9 +24,16 @@ services:
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
+      AI_BACKUP_MODEL: ${AI_BACKUP_MODEL:-}
+      AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-low}
+      AI_FALLBACK_BASE_URL: ${AI_FALLBACK_BASE_URL:-}
+      AI_FALLBACK_API_KEY: ${AI_FALLBACK_API_KEY:-}
+      AI_FALLBACK_MODEL: ${AI_FALLBACK_MODEL:-}
+      WEATHER_LIVE: ${WEATHER_LIVE:-true}
     volumes: [run-artifacts:/app/var/data]
     depends_on: { db: { condition: service_healthy } }
-    networks: [internal]
+    # egress: outbound only (AI provider, live wind). No port is published for the API.
+    networks: [internal, egress]
     read_only: true
     tmpfs: [/tmp]
     restart: unless-stopped
@@ -47,6 +54,7 @@ services:
 networks:
   edge: {}
   internal: { internal: true }
+  egress: {}
 volumes:
   pgdata: {}
   run-artifacts: {}
