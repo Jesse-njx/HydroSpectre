@@ -58,7 +58,11 @@ def create_app(run_startup: bool = True) -> FastAPI:
             n = recover_interrupted_jobs()
             if n:
                 logging.getLogger("hydrospectre").info("marked %d interrupted jobs failed", n)
+            from .providers.ai import start_monitor
+            start_monitor()
         yield
+        from .providers.ai import stop_monitor
+        stop_monitor()
 
     app = FastAPI(title="HydroSpectre API", version="1.0.0", lifespan=lifespan,
                   docs_url="/api/docs" if settings.app_env != "prod" else None,

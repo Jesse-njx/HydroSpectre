@@ -98,6 +98,8 @@ Audited on 2026-11-28: 71 backend tests, 9 unit tests and 9 Playwright tests pas
 | 3D columns | "Same frames, same colours. Height is concentration, and the legend says so." | The 3D toggle |
 | Decision brief | "One page for the person who signs the cheque: both plans, the difference, the chart, and the limits printed on the same page as the result." | Decision brief, then print |
 | Commander boundary | "Two boxes: runs automatically, needs your Execute. Moving the camera is automatic. Spending compute is not." | The notice and the banner |
+| Stall handling | "We measured our model provider stalling for a minute at a time. So the server checks it every twenty seconds. If it is not answering, your request goes straight to the rules and the label says so. You do not watch a spinner." | The Answered by banner |
+| Reasoning turned down | "Picking a tool is not a reasoning task. We turned the model's hidden reasoning down: the median reply went from 2.8 seconds to 0.8, with the same tool picked in every test case." | Only if a judge asks about speed |
 
 New demo path: Reset as Admin, sign out, Start live demo, then follow the ten steps. Use "Fill in 270 for me" if typing under pressure.
 

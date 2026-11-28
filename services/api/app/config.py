@@ -40,6 +40,15 @@ class Settings(BaseSettings):
     ai_fallback_api_key: str = ""
     ai_fallback_model: str = ""
     ai_fallback_timeout_seconds: float = 12.0
+    # Backup model on the PRIMARY base URL and key, tried last (labelled "fallback"). Keeps failover working when the
+    # separate fallback provider has no credit or is down.
+    ai_backup_model: str = ""
+    # Sent as reasoning_effort to the primary provider ("" = omit). "low" stops the model spending seconds on hidden
+    # reasoning for what is a tool-selection task. Dropped automatically if the provider rejects the parameter.
+    ai_reasoning_effort: str = "low"
+    ai_fallback_reasoning_effort: str = ""
+    # Seconds between background health probes of the primary endpoint (0 = off). See providers.ai.EndpointMonitor.
+    ai_health_probe_seconds: float = 20.0
 
     # Job limits
     job_workers: int = 2
@@ -73,6 +82,10 @@ class Settings(BaseSettings):
     def ai_fallback_configured(self) -> bool:
         return self.ai_mode == "live" and bool(self.ai_fallback_base_url and self.ai_fallback_api_key
                                                 and self.ai_fallback_model)
+
+    @property
+    def ai_backup_configured(self) -> bool:
+        return self.ai_configured and bool(self.ai_backup_model) and self.ai_backup_model != self.ai_model
 
     @property
     def ai_configured(self) -> bool:

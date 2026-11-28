@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import get_db
 from ..model.solver import MODEL_VERSION
+from ..providers.ai import monitor_status
 from ..services.region import load_region_grid
 
 router = APIRouter()
@@ -51,13 +52,20 @@ def capabilities():
                "live_available": s.ai_configured or s.ai_fallback_configured,
                "fallback": "deterministic English command parser (labelled in UI)",
                "model": s.ai_model if s.ai_configured else None,
-               "chain": ["primary" if s.ai_configured else None, "fallback" if s.ai_fallback_configured else None,
-                         "rules"],
+               "chain": ["primary" if s.ai_configured else None,
+                         "fallback" if (s.ai_fallback_configured or s.ai_backup_configured) else None, "rules"],
                "primary": {"configured": s.ai_configured, "requested_model": s.ai_model if s.ai_configured else None,
                            "timeout_s": s.ai_primary_timeout_seconds},
-               "fallback_model": {"configured": s.ai_fallback_configured,
-                                  "requested_model": s.ai_fallback_model if s.ai_fallback_configured else None,
-                                  "timeout_s": s.ai_fallback_timeout_seconds}},
+               "fallback_model": {"configured": s.ai_fallback_configured or s.ai_backup_configured,
+                                  "requested_model": " then ".join(
+                                      m for m in (s.ai_fallback_model if s.ai_fallback_configured else None,
+                                                  s.ai_backup_model if s.ai_backup_configured else None) if m) or None,
+                                  "timeout_s": s.ai_fallback_timeout_seconds},
+               "backup_model": {"configured": s.ai_backup_configured,
+                                "requested_model": s.ai_backup_model if s.ai_backup_configured else None,
+                                "uses_primary_credentials": True},
+               "reasoning_effort": s.ai_reasoning_effort or None,
+               "endpoint_probe": monitor_status()},
         "tts": {"provider": "browser speechSynthesis", "server": False},
         "stt": {"provider": "browser Web Speech API (optional, requires user consent)", "server": False},
         "map": {"basemap": "offline Natural Earth vector + NASA Blue Marble raster tiles (bundled)", "online_tiles": False},

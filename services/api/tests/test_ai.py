@@ -27,6 +27,8 @@ def ctx(api):
     ("Explain the assumptions", "describe_result", {"topic": "assumptions"}),
     ("hide the satellite layer", "set_layer", {"layer": "satellite", "visible": False}),
     ("go to hour 36", "seek_time", {"hour": 36.0}),
+    ("Cut the Maumee phosphorus source by 30 percent and compare it with the baseline", "compare_interventions",
+     {"interventions": [{"kind": "source_reduction", "reduction_fraction": 0.3}]}),
 ])
 def test_deterministic_parser_presets(text, tool, args):
     calls, _ = cmd.parse_command(text)
@@ -115,7 +117,7 @@ def test_provider_errors_fall_back_to_labelled_deterministic_parser(analyst):
 
 def _settings():
     return Settings(ai_mode="live", ai_base_url="https://ai.example.test/v1", ai_api_key="sk-test-not-real",
-                    ai_model="m", ai_timeout_seconds=1)
+                    ai_model="m", ai_timeout_seconds=1, ai_reasoning_effort="", ai_backup_model="")
 
 
 def test_openai_adapter_retries_429_then_succeeds_and_respects_retry_after():
@@ -184,8 +186,8 @@ def test_unconfigured_live_mode_reports_disabled(app):
 
 # ---- provider chain: primary (short timeout, no retries) -> fallback once -> rule parser ----
 
-def _chain_settings():
-    return Settings(ai_mode="live", ai_base_url="https://primary.example.test/v1", ai_api_key="sk-primary-not-real",
+def _chain_settings(**over):
+    return Settings(**{**dict(ai_backup_model="", ai_reasoning_effort="low"), **over}, ai_mode="live", ai_base_url="https://primary.example.test/v1", ai_api_key="sk-primary-not-real",
                     ai_model="requested-primary", ai_fallback_base_url="https://fallback.example.test/v1",
                     ai_fallback_api_key="sk-fallback-not-real", ai_fallback_model="requested-fallback",
                     ai_primary_timeout_seconds=1, ai_fallback_timeout_seconds=1)
@@ -277,3 +279,103 @@ def test_capabilities_list_fallback_configuration(app):
     assert cap["fallback_model"]["configured"] is False and cap["primary"]["configured"] is False
     assert cap["chain"][-1] == "rules"
     assert "key" not in json.dumps(cap).lower()
+
+
+def test_chain_backup_model_on_primary_key_answers_when_fallback_has_no_credit(analyst):
+    """primary 503 -> fallback provider 402 -> backup model on the primary endpoint and key answers, labelled fallback."""
+    from app.providers.ai import build_provider
+    seen = []
+
+    def handler(req: httpx.Request):
+        body = json.loads(req.content)
+        seen.append((req.url.host, body["model"], req.headers["authorization"]))
+        if req.url.host == "fallback.example.test":
+            return httpx.Response(402, json={"detail": "no credit"})
+        if body["model"] == "requested-primary":
+            return httpx.Response(503)
+        return _ok("backup-served-model")
+
+    set_provider(build_provider(_chain_settings(ai_backup_model="requested-backup"),
+                                transport=httpx.MockTransport(handler), sleep=lambda s: None))
+    try:
+        body = analyst.post("/api/v1/ai/command", json={"message": "x", "context": ctx(analyst)}).json()
+    finally:
+        set_provider(None)
+    assert [(h, m) for h, m, _ in seen] == [("primary.example.test", "requested-primary"),
+                                            ("fallback.example.test", "requested-fallback"),
+                                            ("primary.example.test", "requested-backup")]
+    assert seen[2][2] == "Bearer sk-primary-not-real"
+    assert body["mode"] == "live" and body["answered_by"]["by"] == "fallback"
+    assert body["answered_by"]["model"] == "backup-served-model"
+    assert [a["code"] for a in body["answered_by"]["attempts"]] == ["ai_upstream_error", "ai_payment_required"]
+
+
+def test_reasoning_effort_is_sent_to_primary_only_and_dropped_if_rejected():
+    bodies = []
+
+    def handler(req: httpx.Request):
+        body = json.loads(req.content)
+        bodies.append(body)
+        if "reasoning_effort" in body:
+            return httpx.Response(400, json={"error": "unknown parameter reasoning_effort"})
+        return _ok("m")
+
+    s = _chain_settings()
+    p = OpenAICompatProvider(s, httpx.MockTransport(handler), lambda x: None, max_retries=0)
+    assert p.generate([{"role": "user", "content": "hi"}]).model == "m"
+    assert [b.get("reasoning_effort") for b in bodies] == ["low", None]
+    p.generate([{"role": "user", "content": "hi"}])
+    assert len(bodies) == 3 and "reasoning_effort" not in bodies[2]  # remembered, no second rejection
+    fb = OpenAICompatProvider(s, httpx.MockTransport(handler), lambda x: None, label="fallback",
+                              reasoning_effort=s.ai_fallback_reasoning_effort)
+    fb.generate([{"role": "user", "content": "hi"}])
+    assert "reasoning_effort" not in bodies[-1]
+
+
+def test_timeout_opens_the_circuit_and_skips_backup_on_the_same_endpoint():
+    """A stalled endpoint stalls every model behind the same key: one timeout, then no more waiting for a while."""
+    from app.providers.ai import build_provider
+    calls = []
+
+    def handler(req: httpx.Request):
+        calls.append(req.url.host)
+        if req.url.host == "fallback.example.test":
+            return httpx.Response(402, json={"detail": "no credit"})
+        raise httpx.ReadTimeout("slow", request=req)
+
+    chain = build_provider(_chain_settings(ai_backup_model="requested-backup"),
+                           transport=httpx.MockTransport(handler), sleep=lambda s: None)
+    with pytest.raises(ProviderError) as e:
+        chain.generate([{"role": "user", "content": "x"}])
+    assert calls == ["primary.example.test", "fallback.example.test"]  # the backup was not waited on
+    assert [a["code"] for a in e.value.attempts] == ["ai_timeout", "ai_payment_required", "ai_skipped_same_endpoint"]
+    with pytest.raises(ProviderError) as e:
+        chain.generate([{"role": "user", "content": "x"}])
+    assert calls.count("primary.example.test") == 1 and e.value.attempts[0]["code"] == "ai_circuit_open"
+
+
+def test_endpoint_monitor_pauses_a_stalled_endpoint_and_lifts_the_pause_when_it_recovers():
+    from app.providers.ai import EndpointMonitor, build_provider
+    state = {"stalled": True, "probes": 0, "user_calls": 0}
+
+    def handler(req: httpx.Request):
+        body = json.loads(req.content)
+        if body.get("max_tokens") == 1:
+            state["probes"] += 1
+        else:
+            state["user_calls"] += 1
+        if state["stalled"]:
+            raise httpx.ReadTimeout("slow", request=req)
+        return _ok("m")
+
+    chain = build_provider(_chain_settings(ai_backup_model="requested-backup"),
+                           transport=httpx.MockTransport(handler), sleep=lambda s: None)
+    chain.providers = [p for p in chain.providers if "primary" in p.base_url]  # primary + backup on the same endpoint
+    mon = EndpointMonitor(chain.providers, interval=20)
+    assert mon.probe_once() is False and len(mon.group) == 2
+    with pytest.raises(ProviderError) as e:  # answered at once: nobody waits for the timeout
+        chain.generate([{"role": "user", "content": "x"}])
+    assert state["user_calls"] == 0 and [a["code"] for a in e.value.attempts] == ["ai_circuit_open"] * 2
+    state["stalled"] = False
+    assert mon.probe_once() is True
+    assert chain.generate([{"role": "user", "content": "x"}]).provider_label == "primary"

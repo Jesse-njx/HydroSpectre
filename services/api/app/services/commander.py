@@ -134,7 +134,8 @@ def parse_command(text: str) -> tuple[list[tuple[str, dict]], str]:
     m = re.search(r"\b(?:go to|seek to|seek|jump to|skip to)\s+(?:hour\s+|t\s*\+\s*)?(\d+(?:\.\d+)?)", t)
     if m:
         calls.append(("seek_time", {"hour": float(m.group(1))}))
-    cmp_m = re.search(r"compare\b.*?(\d+(?:\.\d+)?)\s*(?:%|percent)", t)
+    cmp_m = (re.search(r"compare\b.*?(\d+(?:\.\d+)?)\s*(?:%|percent)", t)
+             or re.search(r"(\d+(?:\.\d+)?)\s*(?:%|percent)\b.*?\bcompare\b", t))
     if cmp_m:
         frac = float(cmp_m.group(1)) / 100.0
         if "agricultur" in t or "runoff" in t or "farm" in t:

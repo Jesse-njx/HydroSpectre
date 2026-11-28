@@ -21,6 +21,9 @@ from ..config import Settings, get_settings
 log = logging.getLogger("hydrospectre.ai")
 
 
+TIMEOUT_COOLDOWN_S = 45.0
+
+
 class ProviderError(Exception):
     def __init__(self, code: str, detail: str, status: int = 503, attempts: list[dict] | None = None):
         super().__init__(detail)
@@ -63,7 +66,8 @@ class OpenAICompatProvider:
 
     def __init__(self, settings: Settings, transport: httpx.BaseTransport | None = None, sleep=time.sleep, *,
                  label: str = "primary", base_url: str | None = None, api_key: str | None = None,
-                 model: str | None = None, timeout: float | None = None, max_retries: int = 2):
+                 model: str | None = None, timeout: float | None = None, max_retries: int = 2,
+                 reasoning_effort: str | None = None):
         self.s = settings
         self.label = label
         self.base_url = base_url if base_url is not None else settings.ai_base_url
@@ -71,6 +75,7 @@ class OpenAICompatProvider:
         self.model = model if model is not None else settings.ai_model
         self.timeout = timeout if timeout is not None else settings.ai_timeout_seconds
         self.max_retries = max_retries
+        self.reasoning_effort = (settings.ai_reasoning_effort if reasoning_effort is None else reasoning_effort) or ""
         self.sem = threading.BoundedSemaphore(settings.ai_max_concurrent)
         self.transport = transport
         self.sleep = sleep
@@ -98,6 +103,8 @@ class OpenAICompatProvider:
         if tools:
             body["tools"] = tools
             body["tool_choice"] = "auto"
+        if self.reasoning_effort:
+            body["reasoning_effort"] = self.reasoning_effort
         attempt = 0
         while True:
             try:
@@ -124,12 +131,23 @@ class OpenAICompatProvider:
                     err = ProviderError("ai_rate_limited", "AI provider rate limit reached.", 429)
                 elif r.status_code >= 500:
                     err = ProviderError("ai_upstream_error", "AI provider error.", 503)
+                elif r.status_code in (400, 422) and "reasoning_effort" in body:
+                    # this provider does not accept the parameter: drop it for good and retry at once
+                    body.pop("reasoning_effort")
+                    self.reasoning_effort = ""
+                    log.info("ai provider %s rejected reasoning_effort; retrying without it", self.label)
+                    continue
                 else:
                     self._record(False)
                     log.warning("ai provider rejected request status=%s", r.status_code)
                     raise ProviderError("ai_bad_request", "AI provider rejected the request.", 503)
             if attempt >= self.max_retries:
                 self._record(False)
+                if err.code == "ai_timeout":
+                    # a stalled endpoint stays stalled for a while: answer from the next tier at once instead of
+                    # making every request wait out the full timeout
+                    with self.lock:
+                        self.open_until = time.monotonic() + TIMEOUT_COOLDOWN_S
                 raise err
             delay = min(8.0, 0.5 * 2**attempt) + random.uniform(0, 0.25)
             if retry_after:
@@ -168,7 +186,7 @@ class OpenAICompatProvider:
 
 
 class ProviderChain:
-    """Try providers in order, once each (e.g. primary -> fallback). Failover on timeout, connection error,
+    """Try providers in order, once each (primary -> fallback provider -> backup model on the primary key). Failover on timeout, connection error,
     429, 402, 5xx, bad response or an open circuit. The result says which provider answered and the model id
     that provider reported; failed attempts are attached so the caller can be honest about what happened."""
     name = "chain"
@@ -179,16 +197,103 @@ class ProviderChain:
     def generate(self, messages, tools=None, timeout=None) -> AIResult:
         attempts: list[dict] = []
         last: ProviderError | None = None
+        stalled: set[tuple[str, str]] = set()
         for p in self.providers:
+            if (p.base_url, p.api_key) in stalled:
+                # same endpoint and key as a provider that just timed out: it stalls with it, so do not wait again
+                attempts.append({"provider": p.label, "requested_model": p.model, "code": "ai_skipped_same_endpoint"})
+                continue
             try:
                 res = p.generate(messages, tools=tools)
             except ProviderError as e:
                 attempts.append({"provider": p.label, "requested_model": p.model, "code": e.code})
                 last = e
+                if e.code == "ai_timeout":
+                    stalled.add((p.base_url, p.api_key))
+                    for q in self.providers:  # pause every model behind the stalled endpoint, not just this one
+                        if (q.base_url, q.api_key) == (p.base_url, p.api_key):
+                            q.open_until = max(q.open_until, time.monotonic() + TIMEOUT_COOLDOWN_S)
                 continue
             res.provider_label, res.attempts = p.label, attempts
             return res
         raise ProviderError(last.code if last else "ai_disabled", "No AI provider answered.", 503, attempts)
+
+
+class EndpointMonitor(threading.Thread):
+    """Background health probe for the primary endpoint.
+
+    The upstream sometimes stalls for a minute or two for every model behind one key. Without this, the first user
+    request during a stall waits out the whole timeout before the rule fallback answers. The probe sends a tiny request
+    every `interval` seconds; if it does not answer within `probe_timeout`, every provider on that endpoint is paused,
+    so user requests are answered by the next tier at once. A probe that answers lifts the pause."""
+
+    def __init__(self, providers: list[OpenAICompatProvider], interval: float, probe_timeout: float = 5.0):
+        super().__init__(daemon=True, name="ai-endpoint-monitor")
+        self.target = providers[0]
+        self.group = [q for q in providers if (q.base_url, q.api_key) == (self.target.base_url, self.target.api_key)]
+        self.interval, self.probe_timeout = interval, probe_timeout
+        self.stop_event = threading.Event()
+        self.paused_by_probe = False
+        self.last: dict[str, Any] = {"ok": None, "latency_ms": None, "checked_at": None}
+
+    def probe_once(self) -> bool:
+        p = self.target
+        body = {"model": p.model, "messages": [{"role": "user", "content": "ok"}], "max_tokens": 1, "temperature": 0}
+        if p.reasoning_effort:
+            body["reasoning_effort"] = p.reasoning_effort
+        t0 = time.monotonic()
+        try:
+            with p._client(self.probe_timeout) as c:
+                r = c.post("/chat/completions", json=body)
+            ok = r.status_code < 500 and r.status_code != 429
+        except httpx.HTTPError:
+            ok = False
+        with p.lock:
+            if ok and self.paused_by_probe:
+                for q in self.group:
+                    q.open_until = 0.0
+            elif not ok:
+                until = time.monotonic() + self.interval + self.probe_timeout + 5
+                for q in self.group:
+                    q.open_until = max(q.open_until, until)
+            self.paused_by_probe = not ok
+        self.last = {"ok": ok, "latency_ms": int((time.monotonic() - t0) * 1000), "checked_at": time.time()}
+        if not ok:
+            log.info("ai endpoint probe failed; endpoint paused until the next good probe")
+        return ok
+
+    def run(self) -> None:
+        while not self.stop_event.is_set():
+            try:
+                self.probe_once()
+            except Exception:  # noqa: BLE001 - the monitor must never take the app down
+                log.exception("ai endpoint probe crashed")
+            self.stop_event.wait(self.interval)
+
+
+_monitor: EndpointMonitor | None = None
+
+
+def start_monitor() -> EndpointMonitor | None:
+    """Start the probe if a live primary provider is configured. Safe to call more than once."""
+    global _monitor
+    s = get_settings()
+    p = get_provider()
+    if _monitor is None and s.ai_health_probe_seconds > 0 and isinstance(p, ProviderChain) and s.ai_configured:
+        _monitor = EndpointMonitor(p.providers, s.ai_health_probe_seconds)
+        _monitor.start()
+    return _monitor
+
+
+def stop_monitor() -> None:
+    global _monitor
+    if _monitor is not None:
+        _monitor.stop_event.set()
+        _monitor = None
+
+
+def monitor_status() -> dict | None:
+    return dict(_monitor.last) if _monitor is not None else None
 
 
 _provider: AIProvider | None = None
@@ -203,7 +308,11 @@ def build_provider(s: Settings, transport: httpx.BaseTransport | None = None, sl
         chain.append(OpenAICompatProvider(s, transport, sleep, label="fallback",
                                           base_url=s.ai_fallback_base_url, api_key=s.ai_fallback_api_key,
                                           model=s.ai_fallback_model, timeout=s.ai_fallback_timeout_seconds,
-                                          max_retries=0))
+                                          max_retries=0, reasoning_effort=s.ai_fallback_reasoning_effort))
+    if s.ai_backup_configured:
+        # second model on the primary endpoint and key; reported as "fallback" with the model id the provider returns
+        chain.append(OpenAICompatProvider(s, transport, sleep, label="fallback", model=s.ai_backup_model,
+                                          timeout=s.ai_fallback_timeout_seconds, max_retries=0))
     return ProviderChain(chain) if chain else DisabledProvider()
 
 
