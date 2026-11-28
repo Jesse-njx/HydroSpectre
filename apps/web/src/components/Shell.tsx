@@ -8,11 +8,14 @@ import { useApp } from '../lib/store'
 import { Icon, Logo } from './ui'
 import { DemoLogin } from './DemoLogin'
 import { Commander } from './Commander'
+import { Coach } from './Coach'
+import { useDemo } from '../lib/demo'
 
 const NAV = [
+  { to: '/home', label: 'Console', short: 'Home' },
   { to: '/mission', label: 'Mission Control', short: 'Mission' },
   { to: '/interventions', label: 'Intervention Studio', short: 'Studio' },
-  { to: '/satellite', label: 'Satellite Intel', short: 'Satellite' },
+  { to: '/satellite', label: 'Satellite Intel', short: 'Sat' },
   { to: '/field', label: 'Field Ops', short: 'Field' },
 ]
 
@@ -56,6 +59,7 @@ export function Shell({ children }: { children: ReactNode }) {
       useApp.getState().setActive({ runId: null, scenarioId: null, comparisonId: null })
       await qc.invalidateQueries()
       nav('/mission')
+      useDemo.getState().stop()
     } catch (e) {
       window.alert(`Reset failed: ${e instanceof Error ? e.message : 'unknown error'}. Try again.`)
     } finally {
@@ -69,6 +73,7 @@ export function Shell({ children }: { children: ReactNode }) {
     } finally {
       setCsrf(null)
       qc.clear()
+      useDemo.getState().stop()
       nav('/')
     }
   }
@@ -92,7 +97,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <div className="flex h-full flex-col">
       <header className="z-30 flex h-12 shrink-0 items-center gap-1.5 sm:gap-3 border-b border-[var(--hs-line)] bg-[rgba(3,7,17,0.85)] px-3 backdrop-blur">
-        <NavLink to="/" className="flex items-center gap-2" aria-label="HydroSpectre home">
+        <NavLink to="/home" className="flex items-center gap-2" aria-label="HydroSpectre home">
           <Logo size={24} />
           <span className="hidden font-[family-name:var(--font-display)] text-[15px] font-semibold tracking-wide sm:inline">HydroSpectre</span>
         </NavLink>
@@ -152,6 +157,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </header>
       <main className="relative min-h-0 flex-1">{children}</main>
       <Commander session={me} />
+      <Coach />
     </div>
   )
 }

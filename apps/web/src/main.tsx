@@ -17,6 +17,8 @@ const Mission = lazy(() => import('./pages/Mission'))
 const Interventions = lazy(() => import('./pages/Interventions'))
 const Satellite = lazy(() => import('./pages/Satellite'))
 const Field = lazy(() => import('./pages/Field'))
+const Home = lazy(() => import('./pages/Home'))
+const Brief = lazy(() => import('./pages/Brief'))
 
 const qc = new QueryClient({
   defaultOptions: {
@@ -38,7 +40,9 @@ createRoot(document.getElementById('root')!).render(
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<Landing />} />
+            <Route path="/home" element={<Shell><Home /></Shell>} />
             <Route path="/mission" element={<Shell><Mission /></Shell>} />
+            <Route path="/brief" element={<Shell><Brief /></Shell>} />
             <Route path="/interventions" element={<Shell><Interventions /></Shell>} />
             <Route path="/satellite" element={<Shell><Satellite /></Shell>} />
             <Route path="/field" element={<Shell><Field /></Shell>} />

@@ -24,12 +24,16 @@ Track 1, SDG 6.3. Format assumed from the event site: 2 min live pitch + 3 min Q
 
 ### Live demo — 60 seconds
 
+v2: the same path is available as a guided tour. On the landing page click **Start live demo**; a small coach panel says what to click next and only advances when the app reports the real event. Use it for the filmed demo and when judges click on their own. The console (step 1) is new: "Four numbers, each computed from the database, and a list of what needs attention."
+
 0. Before the pitch: sign in as Admin, Reset demo, sign out.
 1. Click Analyst (Sample Role), then Enter Mission Control. Fly-in to the western basin. "This is Lake Erie."
 2. Mission Control opens at T+72h on the precomputed baseline. Press Play to run it from T+0. "That plume is solver output from the server, not an animation."
 3. Set "Wind from" to 270 and click Apply & run simulation. Real job stages appear. "Different input, different result."
 4. Open AI Commander, click the preset "Compare a 30% source reduction against the baseline", then Execute plan. If the model is slow the rule parser answers and says so. "Two maps, same camera, same colour scale, same weather."
-5. In Intervention Studio turn on Difference overlay. Mass proxy reads -30.0% because the model is linear in the source; say that rather than letting a judge discover it. Then click JSON to download the manifest. "Seed, parameters, model version. Anyone can rerun it."
+5. In Intervention Studio turn on Difference overlay. Mass proxy reads -30.0% because the model is linear in the source; say that rather than letting a judge discover it. Then click **Decision brief**: a one-page report built on the server from both runs, with parameters, differences, a chart, seed, model version and the limits. "This is what you hand your boss." (JSON still downloads the full manifest.)
+
+Optional if time allows: **3D** in Mission Control (height = relative concentration, same frames) and **Use live wind** (Open-Meteo model value, labelled; if offline the UI says it is unavailable).
 
 If anything stalls: say "let me try that again" once, then play the recorded backup.
 

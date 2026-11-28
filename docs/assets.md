@@ -1,6 +1,8 @@
 # Data and media assets
 
-Everything below was downloaded by `scripts/fetch_assets.py`. The raw files (gitignored, in `fixtures/raw/`) are recorded with URL, publisher, licence, retrieval time and sha256 in `fixtures/provenance.json`, and `scripts/build_fixtures.py` turns them into the committed fixtures. Nothing is fetched at runtime: the demo is offline and all data are **cached snapshots**.
+Everything below was downloaded by `scripts/fetch_assets.py`. The raw files (gitignored, in `fixtures/raw/`) are recorded with URL, publisher, licence, retrieval time and sha256 in `fixtures/provenance.json`, and `scripts/build_fixtures.py` turns them into the committed fixtures. Apart from the one live source in the next paragraph, nothing is fetched at runtime: the demo works offline and all observation data are **cached snapshots**.
+
+**Live (runtime) source, v2:** the current 10 m wind for the western basin (41.70 N, 83.00 W) from the [Open-Meteo forecast API](https://open-meteo.com/) (`current=wind_speed_10m,wind_direction_10m`, no API key, CC BY 4.0, "Weather data by Open-Meteo.com"). It is fetched only by the API server (`app/services/weather.py`), with a 4 s timeout, cached 10 minutes (failures 1 minute), range-checked, and returned with its valid time, grid point and source. Open-Meteo's "current" values come from numerical weather models for the current 15-minute interval, so the UI labels them "Live external (model)", not "Measured". When the call fails the API returns `available: false` with a reason and no number. `WEATHER_LIVE=false` turns it off.
 
 ## How each source is used
 

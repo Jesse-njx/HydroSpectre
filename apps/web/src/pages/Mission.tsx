@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
-import { apiPost, type ScenarioParams, type SourceParams, type Station } from '../lib/api'
+import { apiPost, type LiveWind, type ScenarioParams, type SourceParams, type Station } from '../lib/api'
 import { useJobEvents, useMetrics, useRegion, useRun, useRuns, useSession, useStations } from '../lib/queries'
 import { useRunFrames } from '../lib/useFrames'
 import { useApp, type LayerKey } from '../lib/store'
@@ -53,6 +53,14 @@ export function Legend({ flow }: { flow: boolean }) {
   )
 }
 
+export function Legend3D() {
+  return (
+    <div className="mt-2 rounded-md border border-cyan-400/20 bg-cyan-400/[0.05] px-2 py-1.5 text-[10px] leading-snug text-[var(--hs-dim)]" data-testid="legend-3d">
+      <span className="font-semibold text-cyan-200">3D: height = relative concentration</span>, on the same log scale and colours as above (taller = more RU). Each column is a 2 x 2 block of solver cells (about 4 km), averaged over its water cells; driven by the same frames as the 2D layer.
+    </div>
+  )
+}
+
 export default function Mission() {
   const [sp, setSp] = useSearchParams()
   const qc = useQueryClient()
@@ -77,6 +85,8 @@ export default function Mission() {
   const [source, setSource] = useState<SourceParams | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [err, setErr] = useState<unknown>(null)
+  const [liveWind, setLiveWind] = useState<Extract<LiveWind, { available: true }> | null>(null)
+  const view3d = useApp((s) => s.view3d)
   const layers = useApp((s) => s.layers)
   const hour = useApp((s) => s.hour)
   const role = session.data?.user.role
@@ -125,7 +135,9 @@ export default function Mission() {
     setSubmitting(true)
     setErr(null)
     try {
-      const { job: j } = await createAndRun(draft, scenario.seed, `Mission run ${new Date().toISOString().slice(11, 19)} UTC`)
+      const live = liveWind && draft.wind.speed_mps === liveWind.speed_mps && draft.wind.direction_deg === liveWind.direction_deg
+      const name = `Mission run ${new Date().toISOString().slice(11, 19)} UTC${live ? ` (live wind, Open-Meteo ${liveWind.observed_at.slice(11, 16)} UTC)` : ''}`
+      const { job: j } = await createAndRun(draft, scenario.seed, name)
       setSp({ run: j.run_id!, job: j.job_id })
     } catch (e) {
       setErr(e)
@@ -196,6 +208,7 @@ export default function Mission() {
         getField={frames.getField}
         flow={flow}
         initialView="western_basin"
+        allow3d
         onStationClick={onStation}
         onSourceClick={onSource}
         label="Mission Control map of Lake Erie with simulated concentration"
@@ -230,10 +243,20 @@ export default function Mission() {
           <button className="btn !p-2" onClick={() => useApp.getState().requestView('western_basin')} aria-label="Reset view to western basin" title="Reset view">
             <Icon name="target" size={18} />
           </button>
+          <button
+            className={clsx('btn !px-1 !py-2 text-[11px] font-semibold', view3d && '!border-cyan-400/60 !bg-cyan-400/10 text-cyan-200')}
+            onClick={() => useApp.getState().setView3d(!view3d)}
+            aria-label="3D view of the concentration field"
+            aria-pressed={view3d}
+            title="3D: extrude the solver's concentration field as columns (height = relative concentration)"
+            data-testid="toggle-3d"
+          >
+            3D
+          </button>
         </div>
         {panel === 'params' && draft && params && (
           <Panel className="w-[300px] max-w-[calc(100vw-80px)] overflow-hidden md:mt-[76px]">
-            <ParamPanel base={params} draft={draft} setDraft={setDraft} onRun={run_} canRun={role !== 'viewer'} busy={submitting || (!!jobId && !job.done)} />
+            <ParamPanel base={params} draft={draft} setDraft={setDraft} onRun={run_} canRun={role !== 'viewer'} busy={submitting || (!!jobId && !job.done)} onLiveWind={setLiveWind} />
           </Panel>
         )}
         {panel === 'layers' && (
@@ -282,6 +305,7 @@ export default function Mission() {
           </div>
           <div className="mt-3">
             <Legend flow={layers.flow} />
+            {view3d && <Legend3D />}
           </div>
         </Panel>
         {station && (
@@ -307,6 +331,11 @@ export default function Mission() {
       {/* bottom timeline (+ mobile sheet: the right column is hidden below md) */}
       <div className="absolute bottom-3 left-3 right-3 z-10">
         <div className="mb-2 space-y-2 md:hidden">
+          {view3d && !station && !source && (
+            <Panel className="p-1">
+              <Legend3D />
+            </Panel>
+          )}
           {station && (
             <Panel className="max-h-[42vh] overflow-y-auto">
               <StationPanel regionId={region.data.id} station={station} probe={m?.probes[station.external_id]} frameInterval={frameInterval} onClose={() => setStation(null)} />

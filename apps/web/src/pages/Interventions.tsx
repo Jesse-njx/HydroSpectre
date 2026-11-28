@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import type { Map as MlMap } from 'maplibre-gl'
@@ -7,6 +7,7 @@ import { apiGet, apiPost } from '../lib/api'
 import { useComparison, useJobEvents, useRegion, useRun, useRuns, useSession } from '../lib/queries'
 import { useRunFrames, useDiffSampler } from '../lib/useFrames'
 import { useApp } from '../lib/store'
+import { signal } from '../lib/demo'
 import { downloadReport, startComparison, type InterventionSpec } from '../lib/actions'
 import { gradientCss, LUT_DIVERGING } from '../lib/colormap'
 import { MapView } from '../map/MapView'
@@ -222,7 +223,10 @@ export default function Interventions() {
               <Badge kind={showDiff ? 'derived' : 'simulated'} />
             </div>
             {iReady && (
-              <button className={clsx('btn absolute right-2 top-2 !py-1 text-xs', showDiff && '!border-cyan-400/60')} onClick={() => setShowDiff(!showDiff)} data-testid="toggle-diff" aria-pressed={showDiff}>
+              <button className={clsx('btn absolute right-2 top-2 !py-1 text-xs', showDiff && '!border-cyan-400/60')} onClick={() => {
+                  if (!showDiff) signal('diff-on')
+                  setShowDiff(!showDiff)
+                }} data-testid="toggle-diff" aria-pressed={showDiff}>
                 Difference overlay
               </button>
             )}
@@ -293,6 +297,9 @@ export default function Interventions() {
                     Peak area {fmt(summary.peak_area_baseline_km2, 0)} {'->'} {fmt(summary.peak_area_intervention_km2, 0)} km2 (threshold {cmp.data?.result.threshold_ru} RU). {cmp.data?.result.note}
                   </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Link to={`/brief?cmp=${cmpId}`} className="btn btn-primary !px-2 !py-1 text-xs" data-testid="open-brief">
+                      <Icon name="download" size={12} /> Decision brief
+                    </Link>
                     <span className="eyebrow">Scenario manifest</span>
                     {(['json', 'csv', 'md'] as const).map((f) => (
                       <button key={f} className="btn !px-2 !py-1 text-xs" onClick={() => exportAs(f)} disabled={!!exporting} data-testid={`export-${f}`}>

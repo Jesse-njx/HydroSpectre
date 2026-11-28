@@ -6,6 +6,7 @@ import { useCapabilities, useJobEvents, useRegion, useRuns } from '../lib/querie
 import { useApp, type LayerKey, type ViewKey } from '../lib/store'
 import { applyOverrides, createAndRun, startComparison, type InterventionSpec } from '../lib/actions'
 import { Icon } from './ui'
+import { signal } from '../lib/demo'
 
 interface Action {
   tool: string
@@ -90,6 +91,27 @@ function Waveform({ stream }: { stream: MediaStream | null }) {
   return <canvas ref={ref} className="h-8 w-full" aria-hidden="true" />
 }
 
+/** Which engine produced a reply, as a large unmissable banner. `mode` is the server's label string. */
+function EngineLabel({ mode }: { mode: string }) {
+  const rules = mode.startsWith('Deterministic')
+  const grounded = mode.startsWith('grounded')
+  return (
+    <div
+      className={clsx(
+        'mb-2 flex items-center gap-2 rounded-md border px-2 py-1 text-[12px] font-semibold',
+        grounded ? 'border-sky-300/40 bg-sky-400/10 text-sky-100' : rules ? 'border-amber-300/50 bg-amber-400/15 text-amber-100' : 'border-emerald-300/50 bg-emerald-400/15 text-emerald-100',
+      )}
+      data-testid="engine-label"
+    >
+      <span className="text-[9px] uppercase tracking-[0.14em] opacity-80">{grounded ? 'Written by' : 'Answered by'}</span>
+      <span className="min-w-0 break-words">{mode}</span>
+    </div>
+  )
+}
+
+const AUTO_TOOLS = 'map view, layer on/off, timeline seek, loading a draft into the parameter panel'
+const EXECUTE_TOOLS = 'running a simulation, running a comparison'
+
 export function Commander({ session }: { session: SessionInfo }) {
   const open = useApp((s) => s.commanderOpen)
   const setOpen = useApp((s) => s.setCommanderOpen)
@@ -100,6 +122,7 @@ export function Commander({ session }: { session: SessionInfo }) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [lastEngine, setLastEngine] = useState<string | null>(null)
   const [busySince, setBusySince] = useState<number | null>(null)
   const [elapsed, setElapsed] = useState(0)
   useEffect(() => {
@@ -203,6 +226,8 @@ export function Commander({ session }: { session: SessionInfo }) {
       }
     }
     setTurns((prev) => prev.map((t) => (t.id === turnId ? { ...t, actions: [...actions] } : t)))
+    // the job's live progress is shown on the page it opened; get the drawer out of the way of the maps
+    if (actions.some((a) => a.status === 'executed') && window.innerWidth < 1800) setOpen(false)
   }
 
   const send = async (msg: string, prefer: 'auto' | 'deterministic' = 'auto') => {
@@ -224,6 +249,8 @@ export function Commander({ session }: { session: SessionInfo }) {
         runClientAction(a)
         a.status = 'executed'
       })
+      if (r.actions.some((a) => a.status === 'ready' && a.effect === 'server')) signal('commander-plan')
+      setLastEngine(r.labels.mode)
       const said = [r.text, ...r.actions.filter((a) => a.result_text).map((a) => a.result_text!)].filter(Boolean).join(' ')
       add({ who: 'ai', text: said || (r.actions.length ? 'Plan ready.' : 'No action.'), mode: r.labels.mode, note: r.note, actions: r.actions, refs: r.actions.flatMap((a) => a.references ?? []) })
     } catch (e) {
@@ -300,6 +327,11 @@ export function Commander({ session }: { session: SessionInfo }) {
             </span>
             <span className="text-[var(--hs-faint)]">tools validated server-side</span>
           </div>
+          {lastEngine && (
+            <div className="mt-1 text-[11px] text-[var(--hs-dim)]" data-testid="last-engine">
+              Last reply: <span className={clsx('font-semibold', lastEngine.startsWith('Deterministic') ? 'text-amber-200' : 'text-emerald-200')}>{lastEngine}</span>
+            </div>
+          )}
         </div>
         <button className="btn !p-1.5" onClick={() => setOpen(false)} aria-label="Close commander">
           <Icon name="close" />
@@ -315,7 +347,7 @@ export function Commander({ session }: { session: SessionInfo }) {
         )}
         {turns.map((t) => (
           <div key={t.id} className={clsx('rounded-xl p-3 text-sm', t.who === 'user' ? 'ml-8 bg-cyan-400/10' : t.who === 'ai' ? 'mr-4 border border-[var(--hs-line)] bg-white/[0.03]' : 'bg-amber-400/10 text-amber-200')}>
-            {t.mode && <div className="mb-1 text-[10px] uppercase tracking-wider text-[var(--hs-faint)]">{t.mode}</div>}
+            {t.mode && <EngineLabel mode={t.mode} />}
             <p className="leading-relaxed">{t.text}</p>
             {t.note && <p className="mt-1 text-[11px] text-amber-300">{t.note}</p>}
             {t.actions && t.actions.length > 0 && (
@@ -324,6 +356,11 @@ export function Commander({ session }: { session: SessionInfo }) {
                   <li key={i} className="rounded-lg bg-black/30 px-2 py-1.5 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <code className="num text-cyan-200">{a.tool}</code>
+                      {a.effect && (
+                        <span className={clsx('ml-auto text-[10px]', a.effect === 'client' ? 'text-[var(--hs-faint)]' : 'font-semibold text-amber-200')}>
+                          {a.effect === 'client' ? 'automatic' : a.status === 'executed' ? 'approved by you' : a.status === 'done' ? 'read-only, answered' : a.status === 'ready' ? 'needs Execute' : 'not run'}
+                        </span>
+                      )}
                       <span className={clsx('chip', a.status === 'invalid' || a.status === 'forbidden' || a.status === 'failed' ? 'badge-illustrative' : a.status === 'ready' ? 'badge-cached' : 'badge-measured')}>{a.status}</span>
                     </div>
                     <div className="num mt-0.5 break-all text-[10px] text-[var(--hs-dim)]">{JSON.stringify(a.args)}</div>
@@ -338,7 +375,7 @@ export function Commander({ session }: { session: SessionInfo }) {
             )}
             {t.actions?.some((a) => a.status === 'ready' && a.effect === 'server') && (
               <button className="btn btn-primary mt-2 !py-1 text-xs" data-testid="execute-plan" onClick={() => executeServer(t.id, t.actions!)}>
-                <Icon name="play" /> Confirm & run {t.actions.filter((a) => a.status === 'ready' && a.effect === 'server').length} job(s)
+                <Icon name="play" /> Execute: run {t.actions.filter((a) => a.status === 'ready' && a.effect === 'server').length} job(s)
               </button>
             )}
             {t.refs && t.refs.length > 0 && (
@@ -393,9 +430,19 @@ export function Commander({ session }: { session: SessionInfo }) {
       )}
 
       <div className="border-t border-[var(--hs-line)] p-3">
+        <div className="mb-2 grid grid-cols-2 gap-2 text-[10px] leading-snug" data-testid="hitl-boundary">
+          <div className="rounded-md border border-[var(--hs-line)] bg-white/[0.03] p-1.5">
+            <div className="font-semibold uppercase tracking-wider text-[var(--hs-dim)]">Runs automatically</div>
+            <div className="text-[var(--hs-faint)]">{AUTO_TOOLS}. Nothing is computed or saved.</div>
+          </div>
+          <div className="rounded-md border border-amber-300/30 bg-amber-400/[0.06] p-1.5">
+            <div className="font-semibold uppercase tracking-wider text-amber-200">Needs your Execute</div>
+            <div className="text-[var(--hs-faint)]">{EXECUTE_TOOLS}. Starts server jobs only after you press Execute.</div>
+          </div>
+        </div>
         <div className="mb-2 flex flex-wrap gap-1">
           {PRESETS.map((p) => (
-            <button key={p} className="chip text-[var(--hs-dim)] hover:text-white" onClick={() => send(p)} disabled={busy}>
+            <button key={p} className="chip text-[var(--hs-dim)] hover:text-white" onClick={() => send(p)} disabled={busy} data-testid={p.startsWith('Compare') ? 'preset-compare' : undefined}>
               {p}
             </button>
           ))}

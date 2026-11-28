@@ -66,6 +66,8 @@ def capabilities():
                  "timeout_s": s.job_timeout_seconds},
         "model_version": MODEL_VERSION,
         "demo_login": s.demo_login_enabled,
+        "weather": {"provider": "Open-Meteo forecast API (current model values, no credentials, server-side, cached 10 min)",
+                    "live": s.weather_live},
         "ocr": False,
         "limits": {"max_duration_hours": 168, "max_frames": 169, "max_sources": 5,
                    "max_active_jobs_per_workspace": s.max_active_jobs_per_workspace,

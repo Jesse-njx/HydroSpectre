@@ -5,6 +5,8 @@ import {
   setCsrf,
   type Capabilities,
   type Comparison,
+  type ConsoleSummary,
+  type LiveWind,
   type JobEvent,
   type Metrics,
   type Region,
@@ -145,3 +147,10 @@ export function useJobEvents(jobId: string | null | undefined) {
   const last = events[events.length - 1]
   return { events, last, transport, done: !!last && ['succeeded', 'failed', 'cancelled'].includes(last.status) }
 }
+
+export const useConsole = () =>
+  useQuery({ queryKey: ['console'], queryFn: ({ signal }) => apiGet<ConsoleSummary>('/api/v1/console', signal), refetchInterval: 30_000 })
+
+/** Live wind (Open-Meteo model value, fetched and cached by the API server). Never invented: may be unavailable. */
+export const useLiveWind = (enabled: boolean) =>
+  useQuery({ queryKey: ['live-wind'], enabled, staleTime: 60_000, retry: false, queryFn: ({ signal }) => apiGet<LiveWind>('/api/v1/weather/wind', signal) })

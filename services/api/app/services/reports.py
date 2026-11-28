@@ -90,6 +90,10 @@ def render(doc: dict, fmt: str) -> tuple[bytes, str]:
             for row in c["aligned"]:
                 w.writerow([_csv_safe(row[k]) for k in cols])
         return buf.getvalue().encode(), "text/csv"
+    if fmt == "html":
+        from .brief import render_brief
+
+        return render_brief(doc).encode(), "text/html"
     # markdown summary (template + real numbers)
     lines = [f"# HydroSpectre {doc['report_type']} report", "", f"Generated {doc['generated_at']} - model {doc['model_version']}", ""]
     if doc["report_type"] == "simulation":

@@ -89,12 +89,14 @@ class ComparisonCreate(Strict):
 class ReportCreate(Strict):
     run_id: str | None = Field(default=None, max_length=64)
     comparison_id: str | None = Field(default=None, max_length=64)
-    format: Literal["json", "csv", "md"] = "json"
+    format: Literal["json", "csv", "md", "html"] = "json"
 
     @model_validator(mode="after")
     def _one(self):
         if bool(self.run_id) == bool(self.comparison_id):
             raise ValueError("provide exactly one of run_id or comparison_id")
+        if self.format == "html" and not self.comparison_id:
+            raise ValueError("the html decision brief is generated from a comparison (comparison_id)")
         return self
 
 

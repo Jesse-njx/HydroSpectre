@@ -266,3 +266,51 @@ export interface Capabilities {
   model_version: string
   demo_login: boolean
 }
+export interface ConsoleKpi {
+  id: string
+  label: string
+  value: number | null
+  unit: string
+  kind: 'measured' | 'simulated' | 'derived' | 'workspace'
+  how: string
+  link: string | null
+  breakdown?: Record<string, number>
+}
+export interface AttentionItem {
+  id: string
+  severity: 'high' | 'medium' | 'info'
+  kind: 'measured' | 'simulated' | 'workspace'
+  title: string
+  detail: string
+  link: string
+}
+export interface ConsoleSummary {
+  generated_at: string
+  user: { display_name: string; role: Role }
+  baseline: { run_id: string; peak_area_km2: number; final_mass_proxy: number; duration_h: number; threshold_ru: number; frame_count: number } | null
+  kpis: ConsoleKpi[]
+  attention: AttentionItem[]
+}
+export type LiveWind =
+  | {
+      available: true
+      speed_mps: number
+      direction_deg: number
+      observed_at: string
+      fetched_at: string
+      interval_s: number
+      grid_point: { lat: number; lon: number }
+      location: { lat: number; lon: number; name: string }
+      source: { name: string; url: string; license: string; attribution: string }
+      kind: 'model_analysis'
+      kind_label: string
+      cached: boolean
+      cache_age_s: number
+    }
+  | {
+      available: false
+      reason: string
+      detail: string
+      fetched_at: string
+      source: { name: string; url: string; license: string; attribution: string }
+    }

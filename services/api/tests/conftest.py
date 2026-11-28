@@ -20,6 +20,7 @@ os.environ.update({
     "APP_ENV": "test",
     "PUBLIC_APP_ORIGIN": "http://localhost:5173",
     "MAX_ACTIVE_JOBS_PER_WORKSPACE": "50",
+    "WEATHER_LIVE": "false",  # no network in tests; weather tests inject a mock transport
 })
 
 import pytest  # noqa: E402

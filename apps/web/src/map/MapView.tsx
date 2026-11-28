@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { maplibregl } from './maplibre'
-import type { CanvasSource, Map as MlMap } from 'maplibre-gl'
+import type { CanvasSource, GeoJSONSource, Map as MlMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Region, SourceParams, Station } from '../lib/api'
-import { paintField } from '../lib/colormap'
+import { concToT, LUT_INFERNO, lutCss, paintField } from '../lib/colormap'
 import { useApp, type ViewKey } from '../lib/store'
 import { buildStyle } from './style'
 import { ParticleLayer } from './ParticleLayer'
@@ -57,6 +57,48 @@ export interface MapViewProps {
   syncWith?: React.RefObject<MlMap | null>
   compact?: boolean
   label?: string
+  /** Offer the 3-D extruded-column view (driven by the store's view3d flag). */
+  allow3d?: boolean
+}
+
+/** 3-D columns: 2 x 2 blocks of solver cells, at most ~8 updates per second. Lower resolution, never faked. */
+export const BLOCK_3D = 2
+const MAX_HEIGHT_M = 32_000
+const UPDATE_MS_3D = 125
+
+export function buildColumns(region: Region, mask: Uint8Array, field: Float32Array, block = BLOCK_3D): GeoJSON.FeatureCollection {
+  const { nx, ny } = region.grid
+  const b = region.bounds
+  const dLon = (b.lon_max - b.lon_min) / nx
+  const dLat = (b.lat_max - b.lat_min) / ny
+  const features: GeoJSON.Feature[] = []
+  for (let bj = 0; bj < ny; bj += block)
+    for (let bi = 0; bi < nx; bi += block) {
+      let sum = 0
+      let n = 0
+      for (let j = bj; j < Math.min(ny, bj + block); j++)
+        for (let i = bi; i < Math.min(nx, bi + block); i++) {
+          const k = j * nx + i
+          if (mask[k]) {
+            sum += field[k]
+            n++
+          }
+        }
+      if (!n) continue
+      const v = sum / n
+      const t = concToT(v)
+      if (t <= 0) continue
+      const x0 = b.lon_min + bi * dLon
+      const x1 = b.lon_min + Math.min(nx, bi + block) * dLon
+      const y0 = b.lat_min + bj * dLat // row 0 = south
+      const y1 = b.lat_min + Math.min(ny, bj + block) * dLat
+      features.push({
+        type: 'Feature',
+        properties: { h: Math.round(t * MAX_HEIGHT_M), c: lutCss(LUT_INFERNO, 0.18 + 0.82 * t), v: +v.toFixed(3) },
+        geometry: { type: 'Polygon', coordinates: [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]] },
+      })
+    }
+  return { type: 'FeatureCollection', features }
 }
 
 function regionMask(region: Region): Uint8Array {
@@ -99,7 +141,7 @@ function zoomFor(z: number, width: number, compact?: boolean) {
   return z + Math.max(-2, Math.min(0, Math.log2(width / (compact ? 800 : 1000))))
 }
 
-function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, initialView = 'western_basin', onStationClick, onSourceClick, onMap, syncWith, compact, label }: MapViewProps) {
+function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, initialView = 'western_basin', onStationClick, onSourceClick, onMap, syncWith, compact, label, allow3d }: MapViewProps) {
   const el = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MlMap | null>(null)
   const particles = useRef<ParticleLayer | null>(null)
@@ -142,6 +184,10 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
     let raf = 0
     let lastKey: string | null = null
     let lastField: Float32Array | null = null
+    const mask = regionMask(region)
+    let pending3d = true
+    let last3d = 0
+    let shown3d = false
 
     map.on('load', () => {
       const b = region.bounds
@@ -157,6 +203,16 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
         ],
       })
       map.addLayer({ id: 'field', type: 'raster', source: 'field', paint: { 'raster-opacity': 0.95, 'raster-resampling': 'linear', 'raster-fade-duration': 0 } }, 'erie-glow')
+      if (allow3d) {
+        map.addSource('field3d', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } })
+        map.addLayer({
+          id: 'field3d',
+          type: 'fill-extrusion',
+          source: 'field3d',
+          layout: { visibility: 'none' },
+          paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.88, 'fill-extrusion-vertical-gradient': true },
+        })
+      }
       setLoaded(true)
       onMap?.(map)
       const tick = () => {
@@ -172,6 +228,23 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
             ctx.drawImage(clip, 0, 0)
           } else ctx.clearRect(0, 0, canvas.width, canvas.height)
           lastField = modeRef.current === 'conc' ? f : null
+          pending3d = true
+        }
+        if (allow3d) {
+          const want = useApp.getState().view3d && useApp.getState().layers.concentration
+          if (want !== shown3d) {
+            shown3d = want
+            map.setLayoutProperty('field3d', 'visibility', want ? 'visible' : 'none')
+            map.setLayoutProperty('field', 'visibility', want || !useApp.getState().layers.concentration ? 'none' : 'visible')
+            pending3d = true
+          }
+          const now = performance.now()
+          if (want && pending3d && now - last3d >= UPDATE_MS_3D) {
+            pending3d = false
+            last3d = now
+            const src = map.getSource('field3d') as GeoJSONSource | undefined
+            src?.setData(lastField ? buildColumns(region, mask, lastField) : { type: 'FeatureCollection', features: [] })
+          }
         }
         // particles may be created after the field was painted; always hand them the current field
         if (particles.current) particles.current.field = lastField
@@ -225,7 +298,7 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
       vis('erie-water', layers.water && !layers.satellite)
       vis('erie-glow', layers.water)
       vis('erie-coast', layers.water)
-      vis('field', layers.concentration)
+      vis('field', layers.concentration && !(allow3d && useApp.getState().view3d))
       if (particles.current) {
         particles.current.showFlow = layers.flow
         particles.current.visible = layers.flow || layers.concentration
@@ -237,6 +310,10 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
     let lastNonce = 0
     const unsub = useApp.subscribe((s, prev) => {
       if (s.layers !== prev.layers) apply()
+      if (allow3d && s.view3d !== prev.view3d) {
+        const v = region.presets.views[initialView]
+        map.easeTo({ pitch: s.view3d ? 62 : v.pitch, bearing: s.view3d ? -20 : v.bearing, duration: 1200, essential: true })
+      }
       if (s.viewRequest && s.viewRequest.nonce !== lastNonce) {
         lastNonce = s.viewRequest.nonce
         const v = region.presets.views[s.viewRequest.view]
@@ -244,7 +321,7 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
       }
     })
     return unsub
-  }, [loaded, region, compact])
+  }, [loaded, region, compact, allow3d, initialView])
 
   // camera sync between twin maps
   useEffect(() => {

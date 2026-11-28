@@ -1487,6 +1487,16 @@
        "type": "string",
        "title": "Report Id"
       }
+     },
+     {
+      "name": "inline",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Inline"
+      }
      }
     ],
     "responses": {
@@ -1567,6 +1577,44 @@
         "schema": {
          "$ref": "#/components/schemas/HTTPValidationError"
         }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/console": {
+   "get": {
+    "tags": [
+     "console"
+    ],
+    "summary": "Console",
+    "operationId": "console_api_v1_console_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/v1/weather/wind": {
+   "get": {
+    "tags": [
+     "console"
+    ],
+    "summary": "Live Wind",
+    "operationId": "live_wind_api_v1_weather_wind_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
        }
       }
      }
@@ -1939,7 +1987,8 @@
       "enum": [
        "json",
        "csv",
-       "md"
+       "md",
+       "html"
       ],
       "title": "Format",
       "default": "json"

@@ -8,7 +8,26 @@
 
 Optional: set `AI_MODE=disabled` in `.env` so the Commander uses the labelled deterministic parser and spends no credits. With live AI on, the drawer badge reads "LLM chain: primary + fallback + rules". Each reply is labelled "Primary model: <id>", "Fallback model: <id>" (the id the provider reported) or "Deterministic rule parser". The drawer shows elapsed seconds while waiting, and a "Use deterministic parser" bypass is available. If the primary is slow, expect up to about 12 s before failover.
 
-## Click path
+## Guided path (v2): Start live demo
+
+From a reset demo (Admin, Reset demo, Sign out), on the landing page:
+
+| # | Do | The coach advances when |
+|---|---|---|
+| 1 | Click **Start live demo** | Real demo sign-in as Analyst; the operator console opens (`/home`) with KPI cards, the baseline map, live wind and Needs attention |
+| 2 | Click **Open Mission Control** | Mission Control opens on the precomputed baseline at T+72h |
+| 3 | Press **Play** | Playback starts from T+0 |
+| 4 | Set **Wind from** to 270 (or click the coach's **Fill in 270 for me**, or **Use live wind**), then **Apply & run simulation** | The API returns 202 and the URL carries the new run and job |
+| 5 | Wait | The new run reaches `succeeded` on the server; the coach quotes its peak area against the baseline |
+| 6 | Open **AI Commander**, click the preset **Compare a 30% source reduction against the baseline** | The Commander returns a validated plan (the banner says which engine answered) |
+| 7 | Press **Execute** | The comparison is created; the Studio opens (the drawer closes so the maps are visible) |
+| 8 | Wait | The comparison reaches `succeeded`; the coach quotes the mass-proxy change (-30.0%) |
+| 9 | Toggle **Difference overlay** | The toggle is switched on |
+| 10 | Click **Decision brief** | The server-rendered brief has loaded; download it or print it |
+
+The coach can be minimised, closed, stepped back or skipped, and restarted from the console or landing page. Signing out or Reset demo closes it.
+
+## Click path (manual, v1)
 
 | # | Time | Do | What the audience sees (all real) |
 |---|---|---|---|

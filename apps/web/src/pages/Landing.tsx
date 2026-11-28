@@ -3,7 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import { maplibregl } from '../map/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { useQueryClient } from '@tanstack/react-query'
+import { apiPost, setCsrf, type SessionInfo } from '../lib/api'
 import { useRegion, useSession } from '../lib/queries'
+import { useDemo } from '../lib/demo'
 import { buildStyle } from '../map/style'
 import { webglAvailable } from '../map/MapView'
 import { DemoLoginButtons } from '../components/DemoLogin'
@@ -61,6 +64,28 @@ export default function Landing() {
   const [readout, setReadout] = useState<{ lat: number; lon: number; alt: number } | null>(null)
   const mapRef = useRef<MlMap | null>(null)
   const onReady = useRef(() => setReady(true)).current
+  const qc = useQueryClient()
+  const [demoBusy, setDemoBusy] = useState(false)
+  const [demoErr, setDemoErr] = useState<string | null>(null)
+  // Start live demo: a real demo sign-in as the Analyst sample role (if needed), then the guided tour
+  const startDemo = async () => {
+    setDemoBusy(true)
+    setDemoErr(null)
+    try {
+      if (!session.data) {
+        const s = await apiPost<SessionInfo>('/api/v1/auth/demo-login', { role: 'analyst' })
+        setCsrf(s.csrf_token)
+        qc.setQueryData(['session'], s)
+      }
+      sessionStorage.setItem('hs.introSeen', '1')
+      useDemo.getState().start()
+      nav('/home')
+    } catch (e) {
+      setDemoErr(e instanceof Error ? e.message : 'Sign-in failed')
+    } finally {
+      setDemoBusy(false)
+    }
+  }
 
   const finish = () => {
     sessionStorage.setItem('hs.introSeen', '1')
@@ -105,18 +130,31 @@ export default function Landing() {
             <div className="mt-6">
               {session.data ? (
                 <div className="flex flex-wrap items-center gap-3">
-                  <button className="btn btn-primary !px-5 !py-3 text-base" onClick={enter} disabled={!region.data && gl} data-testid="enter">
+                  <button className="btn btn-primary !px-5 !py-3 text-base" onClick={startDemo} disabled={demoBusy} data-testid="start-demo">
+                    Start live demo
+                  </button>
+                  <button className="btn !px-4 !py-3" onClick={() => (sessionStorage.setItem('hs.introSeen', '1'), nav('/home'))} data-testid="open-console">
+                    Operator console
+                  </button>
+                  <button className="btn !px-4 !py-3" onClick={enter} disabled={!region.data && gl} data-testid="enter">
                     Enter Mission Control
                   </button>
                   <span className="text-xs text-[var(--hs-dim)]">Signed in as {session.data.user.role} (sample role)</span>
                 </div>
               ) : (
                 <div className="glass max-w-2xl p-4">
-                  <div className="eyebrow mb-2">One-click demo sign-in</div>
+                  <div className="mb-3 flex flex-wrap items-center gap-3">
+                    <button className="btn btn-primary !px-5 !py-2.5 text-base" onClick={startDemo} disabled={demoBusy} data-testid="start-demo">
+                      {demoBusy ? 'Signing in...' : 'Start live demo'}
+                    </button>
+                    <span className="text-[11px] text-[var(--hs-dim)]">Signs in as the Analyst sample role and guides you through the real app, step by step.</span>
+                  </div>
+                  <div className="eyebrow mb-2">Or pick a sample role</div>
                   <DemoLoginButtons />
                 </div>
               )}
             </div>
+            {demoErr && <p className="mt-2 text-sm text-rose-300">{demoErr}</p>}
             <p className="mt-6 text-[10px] text-[var(--hs-faint)]">Earth imagery: NASA Blue Marble Next Generation via NASA GIBS (public domain). Runs fully offline.</p>
           </div>
         </div>

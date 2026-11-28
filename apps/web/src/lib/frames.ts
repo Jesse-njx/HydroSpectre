@@ -36,20 +36,25 @@ export class FrameStore {
   }
 
   async load(concurrency = 4) {
+    // restartable: React StrictMode (dev) disposes and re-runs the effect on mount, and a run whose
+    // metadata is already cached mounts with this store ready
+    if (this.abort.signal.aborted) this.abort = new AbortController()
+    const signal = this.abort.signal
     let next = 0
     const worker = async () => {
-      while (next < this.count && !this.abort.signal.aborted) {
+      while (next < this.count && !signal.aborted) {
         const i = next++
+        if (this.frames[i]) continue
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
-            const { data, shape } = await fetchFrame(this.urlFor(i), this.abort.signal)
+            const { data, shape } = await fetchFrame(this.urlFor(i), signal)
             this.ny = shape[0]
             this.nx = shape[1]
             this.frames[i] = data
             this.emit()
             break
           } catch (e) {
-            if (this.abort.signal.aborted) return
+            if (signal.aborted) return
             if (attempt === 2) {
               this.error = e instanceof Error ? e.message : 'frame load failed'
               this.emit()

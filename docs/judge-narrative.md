@@ -59,7 +59,7 @@ One line for it: **"The AI proposes a run. A person starts it. The solver, not t
 | Report | "The manifest, and the decision brief, both generated from the run." |
 | Real data | "Lake outline and satellite initial states are public data with dates and licences listed." |
 
-Items that depend on the v2 branch (live wind, 3D surface, decision brief, guided demo) are confirmed in the section at the end once audited.
+The v2 additions are listed at the end.
 
 ## At the table (Saturday preliminary assessment)
 
@@ -86,4 +86,19 @@ Avoid: forecast, predict, digital twin, real-time, accurate. Each invites a ques
 
 ## v2 additions (fill in after audit)
 
-To be completed by the coordinator once the v2 branch is verified.
+Audited on 2026-11-28: 71 backend tests, 9 unit tests and 9 Playwright tests pass on the v2 branch.
+
+| Addition | Say this | Point at |
+|---|---|---|
+| Guided demo advances on real events | "The guide waits for the server to say the run succeeded. It never clicks for me and it never runs on a timer." | "Advances when the app reports the real event" |
+| Operator console: every card carries a provenance tag | "Derived, measured, workspace record. You can tell at a glance which numbers are the lake and which are our model." | The four KPI cards |
+| One real measurement leads the attention list | "This one is not ours. Station WE6 peaked at 15.4 micrograms per litre this season, against a recreational criterion of 8. That is a NOAA sample, and it is why the tool exists." | First row of Needs attention |
+| Live wind, labelled as a model value | "The wind is live from Open-Meteo, and we label it model, not measured, because that is what their current value is. We would rather be exact than impressive." | "Live external (model)" |
+| Use live wind, then rerun | "Today's wind, today's plume. The run name records where the wind came from." | Use live wind, Apply and run |
+| 3D columns | "Same frames, same colours. Height is concentration, and the legend says so." | The 3D toggle |
+| Decision brief | "One page for the person who signs the cheque: both plans, the difference, the chart, and the limits printed on the same page as the result." | Decision brief, then print |
+| Commander boundary | "Two boxes: runs automatically, needs your Execute. Moving the camera is automatic. Spending compute is not." | The notice and the banner |
+
+New demo path: Reset as Admin, sign out, Start live demo, then follow the ten steps. Use "Fill in 270 for me" if typing under pressure.
+
+Be exact in three places. The microcystin figure is GLERL particulate microcystin compared with the US EPA 2019 criterion for total microcystins; say "particulate" and say the criterion is a US recreational one. The live wind is a numerical weather model value at a grid point, not a buoy. The 3D view was only run in a headless browser; try it on the demo laptop before relying on it.

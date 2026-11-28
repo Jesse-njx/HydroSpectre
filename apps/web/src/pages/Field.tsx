@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
 import { apiGet, type Observation, type Region, type Station } from '../lib/api'
 import { useRegion, useStations } from '../lib/queries'
@@ -90,9 +91,26 @@ export default function Field() {
   const region = useRegion()
   const stations = useStations(region.data?.id)
   const media = useMedia()
-  const [sel, setSel] = useState<Station | null>(null)
-  const [metric, setMetric] = useState('water_temperature')
-  const station = sel ?? stations.data?.find((s) => s.external_id === 'WE2') ?? null
+  const [sp, setSp] = useSearchParams()
+  const [sel, setSel_] = useState<Station | null>(null)
+  // the station is part of the URL so console rows and map clicks deep-link to a station's detail
+  const setSel = (s: Station | null) => {
+    setSel_(s)
+    setSp(s ? { station: s.external_id } : {}, { replace: true })
+  }
+  const [metric, setMetric] = useState(() => sp.get('metric') ?? 'water_temperature')
+  const wanted = sp.get('station') ?? 'WE2'
+  // a deep link (console row, map click) scrolls straight to that station's measurements
+  const detailRef = useRef<HTMLDivElement>(null)
+  const deepLinked = useRef(!!sp.get('station'))
+  const listReady = !!stations.data
+  useEffect(() => {
+    if (deepLinked.current && listReady && detailRef.current) {
+      deepLinked.current = false
+      detailRef.current.scrollIntoView({ block: 'start' })
+    }
+  }, [listReady])
+  const station = sel ?? stations.data?.find((s) => s.external_id === wanted) ?? stations.data?.find((s) => s.external_id === 'WE2') ?? null
   const metrics = useMemo(() => [...new Set((stations.data ?? []).flatMap((s) => s.metrics))].sort(), [stations.data])
   const obs = useQuery({
     queryKey: ['obs-all', station?.id, metric],
@@ -132,7 +150,7 @@ export default function Field() {
               ))}
             </div>
           </Panel>
-          <Panel className="p-3">
+          <Panel className="scroll-mt-2 p-3" ref={detailRef} data-testid="station-detail">
             <div className="flex flex-wrap items-center gap-2">
               <span className="eyebrow">Observation timeline</span>
               <select className="hs-input !w-auto" value={station?.id ?? ''} onChange={(e) => setSel(stations.data!.find((s) => s.id === e.target.value) ?? null)} aria-label="Station filter">

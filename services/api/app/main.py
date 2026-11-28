@@ -13,7 +13,7 @@ from .config import get_settings
 from .db import init_engine
 from .errors import install_error_handlers, problem_response
 from .jobs.executor import recover_interrupted_jobs
-from .routers import ai, auth, data, reports, sim, system
+from .routers import ai, auth, console, data, reports, sim, system
 
 
 class JsonFormatter(logging.Formatter):
@@ -92,6 +92,7 @@ def create_app(run_startup: bool = True) -> FastAPI:
     app.include_router(sim.router)
     app.include_router(ai.router)
     app.include_router(reports.router)
+    app.include_router(console.router)
     return app
 
 

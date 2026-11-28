@@ -1,13 +1,15 @@
 import clsx from 'clsx'
 import type { ReactNode } from 'react'
 
-export type DataKind = 'measured' | 'derived' | 'simulated' | 'cached' | 'illustrative'
+export type DataKind = 'measured' | 'derived' | 'simulated' | 'cached' | 'illustrative' | 'live' | 'workspace'
 const KIND_CLASS: Record<DataKind, string> = {
   measured: 'badge-measured',
   derived: 'badge-derived',
   simulated: 'badge-sim',
   cached: 'badge-cached',
   illustrative: 'badge-illustrative',
+  live: 'badge-live',
+  workspace: 'badge-workspace',
 }
 const KIND_LABEL: Record<DataKind, string> = {
   measured: 'Measured',
@@ -15,6 +17,8 @@ const KIND_LABEL: Record<DataKind, string> = {
   simulated: 'Simulated',
   cached: 'Cached snapshot',
   illustrative: 'Illustrative',
+  live: 'Live external (model)',
+  workspace: 'Workspace record',
 }
 
 export function Badge({ kind, children, title }: { kind: DataKind; children?: ReactNode; title?: string }) {
@@ -25,7 +29,7 @@ export function Badge({ kind, children, title }: { kind: DataKind; children?: Re
   )
 }
 
-export function Panel({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
+export function Panel({ className, children, ...rest }: React.ComponentProps<'div'>) {
   return (
     <div className={clsx('glass', className)} {...rest}>
       {children}

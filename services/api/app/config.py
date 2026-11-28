@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     max_request_bytes: int = 256_000
     max_sse_per_user: int = 8
 
+    # Live wind from Open-Meteo (keyless, fetched server-side, cached). false = always "unavailable".
+    weather_live: bool = True
+
     redis_url: str = ""  # optional; not required by the in-process executor
 
     @model_validator(mode="after")

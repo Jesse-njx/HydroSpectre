@@ -36,13 +36,26 @@ Legend: **Done** means implemented and exercised by tests or screenshots. **Stub
 | Real raster initial condition | Done | Scenario parameters, **Initial state**: "Clean lake" or a MODIS chl-a 8-day grid for one of the 5 cached dates (C0 = chl/10, explained under the control). Unknown dates are rejected with 422 at creation. Covered by `test_modis_initial_condition_seeds_the_field_and_unknown_dates_are_rejected`. The default demo still starts from zero |
 | Historical wind/current forcing | Not done | NDBC 45005 data are displayed in Field Ops but are not used as model forcing; the model uses uniform user-set wind and current |
 
+## v2 (hackathon branch `v2-hackathon`)
+
+| Item | Status | Evidence |
+|---|---|---|
+| Start live demo (guided coach, advances on real events, dismissible, restartable, works from reset) | Done | `apps/web/src/components/Coach.tsx`, `lib/demo.ts`; E2E `guided-demo` runs reset -> brief through the coach |
+| Operator console `/home` (greeting, 4 KPI cards with how-computed text, baseline map, live wind, needs-attention rows linking to detail pages) | Done | `GET /api/v1/console` (`app/services/console.py`); `test_console_*`; E2E checks 1,208 km2, WE6 row and best reduction null then -30.0% |
+| Live wind (Open-Meteo, server-side, 4 s timeout, 10 min cache, labelled model value, unavailable state) | Done | `app/services/weather.py`; 7 tests with a mock transport (no network); one manual live call during the build returned a valid reading |
+| 3D extruded columns (fill-extrusion, same frames and colour scale, 2 x 2 cells, <= 8 updates/s) | Done | E2E checks the extrusion source has columns; FPS not measured on real hardware (headless SwiftShader only) |
+| Decision brief (server HTML + print stylesheet, sha256, preview, download, print) | Done | `app/services/brief.py`; `test_html_decision_brief_uses_the_comparison_numbers`; headless Chrome prints it on one Letter page |
+| Commander engine banner and automatic vs Execute boundary | Done | `Commander.tsx`; E2E checks the banner and the boundary text |
+| Mobile 375 px for console and coach | Done (headless) | E2E `mobile 375`; real phone not checked |
+| `scripts/demo.sh` one command | Done | Wrapper around `dev.sh` (venv, install, migrate, seed, API + web) |
+
 ## Stubbed or labelled on purpose
 
 - **Cost estimates:** not modelled. The Intervention Studio says so; there is no cost input.
 - **Camera feeds:** none. Field Ops shows "Not implemented: no camera feeds" instead of a fake feed.
 - **pH:** not in the GLERL datashare, so it is shown as "unavailable" with that reason on the row. Other missing readings say "no record at this station".
 - **Data-source registration (admin):** stores metadata only. The server never fetches the URL (an SSRF guard), so there is no import pipeline.
-- **"Live source" data mode:** never used. All observations are cached snapshots and are labelled as such.
+- **"Live source" data mode:** never used for observations. All observations are cached snapshots and are labelled as such. The only live input is the Open-Meteo wind (v2), labelled as a model value.
 
 ## Not done / not verified
 
@@ -67,12 +80,12 @@ Legend: **Done** means implemented and exercised by tests or screenshots. **Stub
 ## Verification commands (last run)
 
 ```bash
-cd services/api && .venv/bin/python -m pytest        # 59 passed
+cd services/api && .venv/bin/python -m pytest        # 71 passed
 cd apps/web && npx tsc -b --noEmit                   # exit 0
 cd apps/web && npx eslint src                        # 0 problems
 cd apps/web && npx vitest run                        # 9 passed
 cd apps/web && npm run build                         # built
 cd apps/web && npm run check:bundle-secrets          # OK
-cd apps/web && PW_CHANNEL=chrome npx playwright test # 6 passed (with ./scripts/dev.sh running)
+cd apps/web && PW_CHANNEL=chrome npx playwright test # 9 passed (with ./scripts/demo.sh running)
 cd apps/web && pnpm audit                            # no known vulnerabilities
 ```

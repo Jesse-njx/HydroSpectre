@@ -16,8 +16,10 @@ from ..services.seed import reset_demo
 from .sim import owned
 
 router = APIRouter(prefix="/api/v1", tags=["reports"])
-EXT = {"json": "json", "csv": "csv", "md": "md"}
-MEDIA = {"json": "application/json", "csv": "text/csv", "md": "text/markdown"}
+EXT = {"json": "json", "csv": "csv", "md": "md", "html": "html"}
+MEDIA = {"json": "application/json", "csv": "text/csv", "md": "text/markdown", "html": "text/html; charset=utf-8"}
+# The HTML decision brief is static: inline styles and an inline SVG chart only. No scripts, no remote loads.
+HTML_CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'self'"
 
 
 @router.post("/reports", status_code=201)
@@ -49,13 +51,19 @@ def create_report(body: ReportCreate, request: Request, db: Session = Depends(ge
 
 
 @router.get("/reports/{report_id}/download")
-def download_report(report_id: str, db: Session = Depends(get_db), p: Principal = Depends(current_principal)):
+def download_report(report_id: str, inline: bool = Query(False), db: Session = Depends(get_db),
+                    p: Principal = Depends(current_principal)):
     rep = owned(db, Report, report_id, p)
     content = (get_settings().data_dir / rep.path).read_bytes()
     kind = "comparison" if rep.comparison_id else "simulation"
+    if rep.format == "html":
+        kind = "decision-brief"
     fname = f"hydrospectre-{kind}-{(rep.comparison_id or rep.run_id)[:8]}.{EXT[rep.format]}"
-    return Response(content, media_type=MEDIA[rep.format],
-                    headers={"Content-Disposition": f'attachment; filename="{fname}"', "X-Content-SHA256": rep.checksum})
+    headers = {"Content-Disposition": f'{"inline" if inline else "attachment"}; filename="{fname}"',
+               "X-Content-SHA256": rep.checksum}
+    if rep.format == "html":  # allow the brief to be previewed in a same-origin frame and printed
+        headers |= {"Content-Security-Policy": HTML_CSP, "X-Frame-Options": "SAMEORIGIN"}
+    return Response(content, media_type=MEDIA[rep.format], headers=headers)
 
 
 @router.post("/admin/reset-demo")
