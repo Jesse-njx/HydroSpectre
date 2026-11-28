@@ -171,10 +171,20 @@ def test_openai_adapter_does_not_retry_4xx_and_circuit_opens():
 
 def test_polish_rejects_changed_numbers():
     tmpl = "Mass proxy reached 120.5 RU*km2 at T+72h."
-    assert cmd.numbers_preserved(tmpl, "By hour 72 (T+72h) the proxy hit 120.5 RU*km2.") is False
+    assert cmd.numbers_preserved(tmpl, "By hour 72 (T+72h) the proxy hit 120.5 RU*km2.") is True  # same values, restated
+    assert cmd.numbers_preserved(tmpl, "By hour 73 the proxy hit 120.5 RU*km2.") is False
     assert cmd.numbers_preserved(tmpl, "At T+72h the mass proxy was 120.5 RU*km2.") is True
     bad = FakeProvider(AIResult(content="The mass proxy reached 999 RU*km2 at T+72h."))
     assert cmd.polish(bad, tmpl) == (tmpl, False)
+
+
+def test_polish_guard_accepts_a_rephrase_and_rejects_dropped_or_invented_values():
+    t = "Run 2ab9f62c: 72 h with wind 5.0 m/s. Mass proxy reached 10076.8 RU*km2 at T+72h; area peaked at 1208 km2."
+    ok = "Over 72 hours with wind at 5.0 m/s, the mass proxy reached 10076.8 RU*km\u00b2 and the area peaked at 1208 km\u00b2."
+    assert cmd.numbers_preserved(t, ok)
+    assert not cmd.numbers_preserved(t, ok.replace("10076.8", "10077"))  # rounded
+    assert not cmd.numbers_preserved(t, ok.replace(" and the area peaked at 1208 km\u00b2", ""))  # dropped a value
+    assert not cmd.numbers_preserved(t, ok + " That is 40 percent more.")  # invented
 
 
 def test_unconfigured_live_mode_reports_disabled(app):

@@ -257,18 +257,27 @@ def describe_assumptions(mask_source: dict | None) -> tuple[str, list[dict]]:
 NUM_RE = re.compile(r"[-+]?\d+(?:\.\d+)?")
 
 
+def _nums(text: str) -> list[str]:
+    # compare magnitudes: "T+72h" and "72 hours" are the same number, "km²" is "km2"
+    return [n.lstrip("+-") for n in NUM_RE.findall(text.replace("\u00b2", "2"))]
+
+
 def numbers_preserved(template: str, polished: str) -> bool:
-    """AI may only rephrase: every number in the template must survive verbatim and no new numbers appear."""
-    a = sorted(NUM_RE.findall(template))
-    b = sorted(NUM_RE.findall(polished))
-    return a == b
+    """AI may only rephrase: no number may appear that is not in the template, and every measured value in the
+    template (anything with a decimal point or three or more digits) must survive verbatim. Small integers that are
+    part of identifiers or units (a run id, "km2") may be dropped along with the identifier."""
+    a, b = set(_nums(template)), set(_nums(polished))
+    # a version string such as "hs-adr-1.2.0" is an identifier, not a measurement: it may be left out
+    key = {n for n in _nums(re.sub(r"\d+(?:\.\d+){2,}", " ", template)) if "." in n or len(n) >= 3}
+    return b <= a and key <= b
 
 
 def polish(provider: AIProvider, text: str) -> tuple[str, bool]:
     try:
         res = provider.generate([
             {"role": "system", "content": "Rewrite the text for a public audience in at most 3 sentences. Keep every "
-                                          "number exactly as written, add no new numbers, claims or sources."},
+                                          "number and unit exactly as written, add no new numbers, claims or sources, and do not "
+                                          "name a substance, cause or event that the text does not name."},
             {"role": "user", "content": text}])
     except ProviderError:
         return text, False
