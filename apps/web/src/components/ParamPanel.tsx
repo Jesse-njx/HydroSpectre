@@ -1,0 +1,187 @@
+import { useEffect, useState } from 'react'
+import type { ScenarioParams } from '../lib/api'
+import { Icon } from './ui'
+
+export function effectiveCurrent(p: ScenarioParams): { u: number; v: number } {
+  const to = (((p.wind.direction_deg + 180) % 360) * Math.PI) / 180
+  return {
+    u: p.current.u_mps + p.wind_drift_factor * p.wind.speed_mps * Math.sin(to),
+    v: p.current.v_mps + p.wind_drift_factor * p.wind.speed_mps * Math.cos(to),
+  }
+}
+
+function Field({
+  label,
+  unit,
+  min,
+  max,
+  step,
+  value,
+  onChange,
+  tip,
+  scale = 1,
+  testid,
+}: {
+  label: string
+  unit: string
+  min: number
+  max: number
+  step: number
+  value: number
+  onChange: (v: number) => void
+  tip: string
+  scale?: number
+  testid?: string
+}) {
+  const shown = value / scale
+  const [text, setText] = useState(String(+shown.toFixed(4)))
+  useEffect(() => setText(String(+shown.toFixed(4))), [shown])
+  const invalid = !(Number(text) >= min && Number(text) <= max)
+  return (
+    <div className="py-1.5">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <label className="flex items-center gap-1 text-xs text-[var(--hs-dim)]" title={tip}>
+          {label}
+          <Icon name="info" size={12} className="opacity-60" />
+        </label>
+        <div className="flex items-center gap-1">
+          <input
+            className="hs-input"
+            aria-label={`${label} (${unit})`}
+            data-testid={testid}
+            inputMode="decimal"
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value)
+              const n = Number(e.target.value)
+              if (e.target.value !== '' && Number.isFinite(n) && n >= min && n <= max) onChange(n * scale)
+            }}
+            style={invalid ? { borderColor: '#fb7185' } : undefined}
+            aria-invalid={invalid}
+          />
+          <span className="w-14 text-[10px] text-[var(--hs-faint)]">{unit}</span>
+        </div>
+      </div>
+      <input
+        type="range"
+        className="hs-range w-full"
+        min={min}
+        max={max}
+        step={step}
+        value={Math.min(max, Math.max(min, shown))}
+        aria-label={`${label} slider`}
+        style={{ ['--fill' as string]: `${((shown - min) / (max - min)) * 100}%` }}
+        onChange={(e) => onChange(Number(e.target.value) * scale)}
+      />
+      {invalid && <div className="mt-0.5 text-[10px] text-rose-300">Allowed range {min} - {max} {unit}</div>}
+    </div>
+  )
+}
+
+const COMPASS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+
+export function ParamPanel({
+  base,
+  draft,
+  setDraft,
+  onRun,
+  canRun,
+  busy,
+}: {
+  base: ScenarioParams
+  draft: ScenarioParams
+  setDraft: (p: ScenarioParams) => void
+  onRun: () => void
+  canRun: boolean
+  busy: boolean
+}) {
+  const upd = (f: (p: ScenarioParams) => void) => {
+    const n = structuredClone(draft)
+    f(n)
+    setDraft(n)
+  }
+  const eff = effectiveCurrent(draft)
+  const sources = [draft.source, ...draft.additional_sources]
+  const changed = JSON.stringify(base) !== JSON.stringify(draft)
+  return (
+    <div className="flex h-full flex-col" data-testid="param-panel">
+      <div className="flex items-center justify-between px-3 pt-3">
+        <div>
+          <div className="eyebrow">Scenario parameters</div>
+          <div className="text-[11px] text-[var(--hs-faint)]">Particles preview the flow instantly; Run computes the field.</div>
+        </div>
+        <button className="btn !px-2 !py-1 text-xs" onClick={() => setDraft(structuredClone(base))} disabled={!changed}>
+          Reset
+        </button>
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3">
+        <div className="eyebrow mt-3">Weather</div>
+        <Field label="Wind speed" unit="m/s" min={0} max={25} step={0.5} value={draft.wind.speed_mps} onChange={(v) => upd((p) => (p.wind.speed_mps = v))} tip="10 m wind speed. Surface drift = drift factor x wind speed, blowing downwind." testid="wind-speed" />
+        <Field
+          label={`Wind from (${COMPASS[Math.round(draft.wind.direction_deg / 45) % 8]})`}
+          unit="deg"
+          min={0}
+          max={360}
+          step={5}
+          value={draft.wind.direction_deg}
+          onChange={(v) => upd((p) => (p.wind.direction_deg = v))}
+          tip="Meteorological convention: the direction the wind blows FROM (225 = south-west)."
+          testid="wind-dir"
+        />
+        <div className="eyebrow mt-3">Background current</div>
+        <Field label="Eastward (u)" unit="m/s" min={-1} max={1} step={0.01} value={draft.current.u_mps} onChange={(v) => upd((p) => (p.current.u_mps = v))} tip="Uniform background current, positive = east. Simplification: real Lake Erie circulation is 3-D and variable." testid="cur-u" />
+        <Field label="Northward (v)" unit="m/s" min={-1} max={1} step={0.01} value={draft.current.v_mps} onChange={(v) => upd((p) => (p.current.v_mps = v))} tip="Positive = north." testid="cur-v" />
+        <div className="mt-1 rounded-md bg-white/5 px-2 py-1.5 text-[11px] text-[var(--hs-dim)]">
+          Effective drift (derived): <span className="num text-[var(--hs-text)]">u {eff.u.toFixed(3)}, v {eff.v.toFixed(3)} m/s</span>
+          <div className="text-[10px] text-[var(--hs-faint)]">= current + {draft.wind_drift_factor * 100}% of wind (disclosed simplification)</div>
+        </div>
+        <div className="eyebrow mt-3">Sources (load, RU*km2/h)</div>
+        {sources.map((s, k) => (
+          <Field
+            key={s.id}
+            label={s.name.replace(/ \(.+\)$/, '')}
+            unit="RU*km2/h"
+            min={0}
+            max={1000}
+            step={5}
+            value={s.intensity}
+            onChange={(v) => upd((p) => (k === 0 ? (p.source.intensity = v) : (p.additional_sources[k - 1].intensity = v)))}
+            tip={`${s.kind.replace('_', ' ')} source. Continuous input in mass-proxy units per hour, spread over a Gaussian of ${s.radius_m / 1000} km.`}
+            testid={`src-${s.id}`}
+          />
+        ))}
+        <div className="eyebrow mt-3">Transport</div>
+        <Field label="Horizontal diffusivity" unit="m2/s" min={1} max={1000} step={1} value={draft.diffusion_m2s} onChange={(v) => upd((p) => (p.diffusion_m2s = v))} tip="Eddy diffusivity D. Typical large-lake values 10-100 m2/s at km scales." />
+        <Field label="Decay rate" unit="x1e-6 /s" min={0} max={100} step={0.5} scale={1e-6} value={draft.decay_per_s} onChange={(v) => upd((p) => (p.decay_per_s = v))} tip="First-order loss k. 2e-6 /s ~ 5.8-day e-folding time." />
+        <div className="py-1.5">
+          <label className="mb-1 block text-xs text-[var(--hs-dim)]" htmlFor="dur">
+            Duration
+          </label>
+          <select
+            id="dur"
+            className="hs-input !w-full !text-left"
+            value={draft.duration_hours}
+            onChange={(e) =>
+              upd((p) => {
+                p.duration_hours = Number(e.target.value)
+                p.frame_interval_hours = p.duration_hours > 96 ? 3 : 2
+              })
+            }
+          >
+            {[24, 48, 72, 96, 120, 168].map((h) => (
+              <option key={h} value={h}>
+                {h} h
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="border-t border-[var(--hs-line)] p-3">
+        <button className="btn btn-primary w-full justify-center" onClick={onRun} disabled={!canRun || busy} data-testid="run-sim">
+          <Icon name="play" /> {busy ? 'Running...' : changed ? 'Apply & run simulation' : 'Re-run simulation'}
+        </button>
+        {!canRun && <p className="mt-1 text-[11px] text-amber-300">Viewer role: running simulations requires the analyst role.</p>}
+      </div>
+    </div>
+  )
+}

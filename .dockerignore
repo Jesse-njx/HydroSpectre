@@ -1,0 +1,11 @@
+**/node_modules
+**/.venv
+**/dist
+**/__pycache__
+.env
+.env.*
+!.env.example
+var/
+fixtures/raw/
+docs/screenshots/
+.git

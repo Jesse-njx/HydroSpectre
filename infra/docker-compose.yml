@@ -1,0 +1,52 @@
+# Production-like stack: only the web container is published; api and postgres sit on an internal network.
+# Usage (from the repo root):  SESSION_SECRET=$(openssl rand -hex 32) POSTGRES_PASSWORD=... docker compose -f infra/docker-compose.yml up --build
+name: hydrospectre
+services:
+  web:
+    build: { context: .., dockerfile: apps/web/Dockerfile }
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: { api: { condition: service_healthy } }
+    networks: [edge, internal]
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+  api:
+    build: { context: .., dockerfile: services/api/Dockerfile }
+    environment:
+      APP_ENV: prod
+      DATABASE_URL: postgresql+psycopg://hydro:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@db:5432/hydrospectre
+      DATA_DIR: /app/var/data
+      PUBLIC_APP_ORIGIN: ${PUBLIC_APP_ORIGIN:-http://localhost:8080}
+      EXTRA_ALLOWED_ORIGINS: ""
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}
+      DEMO_LOGIN_ENABLED: ${DEMO_LOGIN_ENABLED:-true}
+      AI_MODE: ${AI_MODE:-disabled}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+    volumes: [run-artifacts:/app/var/data]
+    depends_on: { db: { condition: service_healthy } }
+    networks: [internal]
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: hydro
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: hydrospectre
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hydro -d hydrospectre"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks: [internal]
+    restart: unless-stopped
+networks:
+  edge: {}
+  internal: { internal: true }
+volumes:
+  pgdata: {}
+  run-artifacts: {}

@@ -1,0 +1,162 @@
+{
+ "bloom_shore_kelleys": {
+  "source_id": "commons:bloom_shore_kelleys",
+  "title": "File:Algal Bloom - Kelly's Island, Lake Erie (6267288990).jpg",
+  "author": "NOAA Great Lakes Environmental Research Laboratory",
+  "license": "Public domain",
+  "license_url": "",
+  "landing_page": "https://commons.wikimedia.org/wiki/File:Algal_Bloom_-_Kelly%27s_Island,_Lake_Erie_(6267288990).jpg",
+  "captured_at": "2011-09-11 12:47",
+  "kind": "photo"
+ },
+ "glerl_sampling_2014": {
+  "source_id": "commons:glerl_sampling_2014",
+  "title": "File:Lake Erie HABs Aug 2014 (14721810270).jpg",
+  "author": "NOAA Great Lakes Environmental Research Laboratory",
+  "license": "Public domain",
+  "license_url": "",
+  "landing_page": "https://commons.wikimedia.org/wiki/File:Lake_Erie_HABs_Aug_2014_(14721810270).jpg",
+  "captured_at": "2014-08-12 14:35",
+  "kind": "photo"
+ },
+ "glerl_beaker_2017": {
+  "source_id": "commons:glerl_beaker_2017",
+  "title": "File:Lake Erie HABs Sept 2017 (37186276541).jpg",
+  "author": "NOAA Great Lakes Environmental Research Laboratory",
+  "license": "Public domain",
+  "license_url": "",
+  "landing_page": "https://commons.wikimedia.org/wiki/File:Lake_Erie_HABs_Sept_2017_(37186276541).jpg",
+  "captured_at": "2016-03-14 20:43",
+  "kind": "photo"
+ },
+ "glerl_lab_2015": {
+  "source_id": "commons:glerl_lab_2015",
+  "title": "File:Lake Erie HABs sample Aug 2015 (23653989466).jpg",
+  "author": "NOAA Great Lakes Environmental Research Laboratory",
+  "license": "Public domain",
+  "license_url": "",
+  "landing_page": "https://commons.wikimedia.org/wiki/File:Lake_Erie_HABs_sample_Aug_2015_(23653989466).jpg",
+  "captured_at": "2015-08-10 17:54",
+  "kind": "photo"
+ },
+ "glerl_lrauv_2021": {
+  "source_id": "commons:glerl_lrauv_2021",
+  "title": "File:LRAUV 3G ESP Research 2021.jpg",
+  "author": "NOAA",
+  "license": "Public domain",
+  "license_url": "",
+  "landing_page": "https://commons.wikimedia.org/wiki/File:LRAUV_3G_ESP_Research_2021.jpg",
+  "captured_at": "2022-11-09",
+  "kind": "photo"
+ },
+ "glerl_buoy_2015": {
+  "source_id": "commons:glerl_buoy_2015",
+  "title": "File:Lake Erie HABs July 2015 (23312128889).jpg",
+  "author": "NOAA Great Lakes Environmental Research Laboratory",
+  "license": "Public domain",
+  "license_url": "",
+  "landing_page": "https://commons.wikimedia.org/wiki/File:Lake_Erie_HABs_July_2015_(23312128889).jpg",
+  "captured_at": "2015-07-20 09:56",
+  "kind": "photo"
+ },
+ "erie_shoreline": {
+  "source_id": "commons:erie_shoreline",
+  "title": "File:Lake Erie Shoreline (3371480628).jpg",
+  "author": "Andrea_44 from Leamington, Ontario , Canada",
+  "license": "CC BY 2.0",
+  "license_url": "https://creativecommons.org/licenses/by/2.0",
+  "landing_page": "https://commons.wikimedia.org/wiki/File:Lake_Erie_Shoreline_(3371480628).jpg",
+  "captured_at": "2009-03-20 14:26",
+  "kind": "photo"
+ },
+ "gwfo_buoy": {
+  "source_id": "commons:gwfo_buoy",
+  "title": "File:GWFO solar powered instrumented buoy on Lake Erie.jpg",
+  "author": "Km4water",
+  "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0",
+  "landing_page": "https://commons.wikimedia.org/wiki/File:GWFO_solar_powered_instrumented_buoy_on_Lake_Erie.jpg",
+  "captured_at": "2026-06-03",
+  "kind": "photo"
+ },
+ "farm_paulding_oh": {
+  "source_id": "commons:farm_paulding_oh",
+  "title": "File:Drought, Goyings farm, Paulding County, Ohio, Tuesday, July 17, 2012.jpg",
+  "author": "U.S. Department of Agriculture",
+  "license": "CC BY 2.0",
+  "license_url": "https://creativecommons.org/licenses/by/2.0",
+  "landing_page": "https://commons.wikimedia.org/wiki/File:Drought,_Goyings_farm,_Paulding_County,_Ohio,_Tuesday,_July_17,_2012.jpg",
+  "captured_at": "2012-07-17 01:05:42",
+  "kind": "photo"
+ },
+ "constructed_wetland": {
+  "source_id": "commons:constructed_wetland",
+  "title": "File:Constructed wetland (5546614511).jpg",
+  "author": "SuSanA Secretariat",
+  "license": "CC BY 2.0",
+  "license_url": "https://creativecommons.org/licenses/by/2.0",
+  "landing_page": "https://commons.wikimedia.org/wiki/File:Constructed_wetland_(5546614511).jpg",
+  "captured_at": "2007-05-17 04:23:56",
+  "kind": "photo"
+ },
+ "wastewater_plant": {
+  "source_id": "commons:wastewater_plant",
+  "title": "File:Daugavgrīva wastewater treatment plant, 2022.jpg",
+  "author": "Photographer: Mosbatho",
+  "license": "CC BY 4.0",
+  "license_url": "https://creativecommons.org/licenses/by/4.0",
+  "landing_page": "https://commons.wikimedia.org/wiki/File:Daugavgr%C4%ABva_wastewater_treatment_plant,_2022.jpg",
+  "captured_at": "2022-08",
+  "kind": "photo"
+ },
+ "truecolor_2011-10-09": {
+  "source_id": "gibs:modis_aqua_truecolor:2011-10-09",
+  "title": "MODIS Aqua true colour 2011-10-09",
+  "author": "NASA GIBS / Worldview",
+  "license": "NASA open data policy - no restrictions on use; attribution requested",
+  "license_url": "https://www.earthdata.nasa.gov/engage/open-data-services-software-policies/data-use-guidance",
+  "landing_page": "https://worldview.earthdata.nasa.gov/",
+  "captured_at": "2011-10-09",
+  "kind": "satellite"
+ },
+ "truecolor_2014-08-03": {
+  "source_id": "gibs:modis_aqua_truecolor:2014-08-03",
+  "title": "MODIS Aqua true colour 2014-08-03",
+  "author": "NASA GIBS / Worldview",
+  "license": "NASA open data policy - no restrictions on use; attribution requested",
+  "license_url": "https://www.earthdata.nasa.gov/engage/open-data-services-software-policies/data-use-guidance",
+  "landing_page": "https://worldview.earthdata.nasa.gov/",
+  "captured_at": "2014-08-03",
+  "kind": "satellite"
+ },
+ "truecolor_2015-07-28": {
+  "source_id": "gibs:modis_aqua_truecolor:2015-07-28",
+  "title": "MODIS Aqua true colour 2015-07-28",
+  "author": "NASA GIBS / Worldview",
+  "license": "NASA open data policy - no restrictions on use; attribution requested",
+  "license_url": "https://www.earthdata.nasa.gov/engage/open-data-services-software-policies/data-use-guidance",
+  "landing_page": "https://worldview.earthdata.nasa.gov/",
+  "captured_at": "2015-07-28",
+  "kind": "satellite"
+ },
+ "truecolor_2017-09-26": {
+  "source_id": "gibs:modis_aqua_truecolor:2017-09-26",
+  "title": "MODIS Aqua true colour 2017-09-26",
+  "author": "NASA GIBS / Worldview",
+  "license": "NASA open data policy - no restrictions on use; attribution requested",
+  "license_url": "https://www.earthdata.nasa.gov/engage/open-data-services-software-policies/data-use-guidance",
+  "landing_page": "https://worldview.earthdata.nasa.gov/",
+  "captured_at": "2017-09-26",
+  "kind": "satellite"
+ },
+ "truecolor_2019-07-30": {
+  "source_id": "gibs:modis_aqua_truecolor:2019-07-30",
+  "title": "MODIS Aqua true colour 2019-07-30",
+  "author": "NASA GIBS / Worldview",
+  "license": "NASA open data policy - no restrictions on use; attribution requested",
+  "license_url": "https://www.earthdata.nasa.gov/engage/open-data-services-software-policies/data-use-guidance",
+  "landing_page": "https://worldview.earthdata.nasa.gov/",
+  "captured_at": "2019-07-30",
+  "kind": "satellite"
+ }
+}

@@ -1,0 +1,314 @@
+@import 'tailwindcss';
+
+/* ---- design tokens (8px spacing grid, layered shadows) ---- */
+:root {
+  --hs-bg: #030711;
+  --hs-deep: #081524;
+  --hs-panel: rgba(8, 21, 36, 0.78);
+  --hs-panel-solid: #0a1a2c;
+  --hs-line: rgba(148, 197, 255, 0.14);
+  --hs-line-strong: rgba(148, 197, 255, 0.28);
+  --hs-cyan: #22d3ee;
+  --hs-cobalt: #3b82f6;
+  --hs-amber: #f59e0b;
+  --hs-rose: #fb7185;
+  --hs-text: #e6f1ff;
+  --hs-dim: #8ea3bf;
+  --hs-faint: #5b6f8c;
+  --hs-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --hs-radius: 14px;
+  color-scheme: dark;
+}
+
+@theme {
+  --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --color-hs-bg: #030711;
+  --color-hs-deep: #081524;
+  --color-hs-cyan: #22d3ee;
+  --color-hs-cobalt: #3b82f6;
+  --color-hs-amber: #f59e0b;
+  --color-hs-text: #e6f1ff;
+  --color-hs-dim: #8ea3bf;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: var(--hs-bg);
+  color: var(--hs-text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible {
+  outline: 2px solid var(--hs-cyan);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+/* component classes live in a cascade layer so Tailwind utilities (hidden, md:flex, ...) can override them */
+@layer components {
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- surfaces ---- */
+.glass {
+  background: var(--hs-panel);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border: 1px solid var(--hs-line);
+  border-radius: var(--hs-radius);
+  box-shadow: var(--hs-shadow);
+}
+.eyebrow {
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--hs-dim);
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--hs-line-strong);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--hs-text);
+  transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) {
+  background: rgba(34, 211, 238, 0.1);
+  border-color: rgba(34, 211, 238, 0.5);
+}
+.btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: linear-gradient(180deg, #22d3ee, #0ea5c6);
+  color: #03131c;
+  border-color: transparent;
+  box-shadow: 0 0 0 1px rgba(34, 211, 238, 0.35), 0 8px 24px rgba(34, 211, 238, 0.25);
+}
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #67e8f9, #22d3ee);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--hs-line-strong);
+  white-space: nowrap;
+}
+.badge-sim {
+  color: #fcd34d;
+  border-color: rgba(252, 211, 77, 0.35);
+  background: rgba(252, 211, 77, 0.08);
+}
+.badge-measured {
+  color: #6ee7b7;
+  border-color: rgba(110, 231, 183, 0.35);
+  background: rgba(110, 231, 183, 0.08);
+}
+.badge-derived {
+  color: #93c5fd;
+  border-color: rgba(147, 197, 253, 0.35);
+  background: rgba(147, 197, 253, 0.08);
+}
+.badge-cached {
+  color: #c4b5fd;
+  border-color: rgba(196, 181, 253, 0.35);
+  background: rgba(196, 181, 253, 0.08);
+}
+.badge-illustrative {
+  color: #fda4af;
+  border-color: rgba(253, 164, 175, 0.35);
+  background: rgba(253, 164, 175, 0.08);
+}
+
+input[type='range'].hs-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--hs-cyan) var(--fill, 50%), rgba(255, 255, 255, 0.12) var(--fill, 50%));
+  outline: none;
+}
+input[type='range'].hs-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #e6f1ff;
+  border: 2px solid var(--hs-cyan);
+  box-shadow: 0 0 10px rgba(34, 211, 238, 0.6);
+  cursor: pointer;
+}
+.hs-input {
+  width: 72px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--hs-line-strong);
+  border-radius: 8px;
+  padding: 3px 6px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--hs-text);
+  text-align: right;
+}
+
+/* ---- map markers ---- */
+}
+.hs-place {
+  font: 500 11px var(--font-sans);
+  color: #b6c6dc;
+  text-shadow: 0 1px 3px #000, 0 0 8px #000;
+  padding-left: 8px;
+  position: relative;
+  pointer-events: none;
+}
+.hs-place::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin-top: -2px;
+  border-radius: 50%;
+  background: #b6c6dc;
+}
+.hs-water-label {
+  font: italic 500 12px var(--font-display);
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(125, 211, 252, 0.55);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.hs-station {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.hs-station .dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #e0fbff 0 25%, #22d3ee 40%, rgba(34, 211, 238, 0) 72%);
+  box-shadow: 0 0 12px 3px rgba(34, 211, 238, 0.55);
+  animation: hs-pulse 2.4s ease-in-out infinite;
+}
+.hs-station.is-buoy .dot {
+  background: radial-gradient(circle, #fff 0 25%, #a78bfa 40%, rgba(167, 139, 250, 0) 72%);
+  box-shadow: 0 0 12px 3px rgba(167, 139, 250, 0.55);
+}
+.hs-station .lbl {
+  font: 600 10px var(--font-mono);
+  color: #cffafe;
+  background: rgba(3, 7, 17, 0.7);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  border-radius: 4px;
+  padding: 0 4px;
+}
+.hs-source {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.hs-source .core {
+  position: absolute;
+  inset: 7px;
+  border-radius: 50%;
+  background: #fbbf24;
+  box-shadow: 0 0 14px 4px rgba(251, 191, 36, 0.7);
+}
+.hs-source .ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(251, 191, 36, 0.8);
+  animation: hs-ring 2s ease-out infinite;
+}
+@keyframes hs-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.25);
+  }
+}
+@keyframes hs-ring {
+  0% {
+    transform: scale(0.6);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.8);
+    opacity: 0;
+  }
+}
+.maplibregl-ctrl-group {
+  background: var(--hs-panel) !important;
+  border: 1px solid var(--hs-line);
+}
+.maplibregl-ctrl-group button .maplibregl-ctrl-icon {
+  filter: invert(0.85);
+}
+.maplibregl-ctrl-attrib {
+  background: rgba(3, 7, 17, 0.6) !important;
+  color: var(--hs-dim);
+}
+.maplibregl-ctrl-attrib a {
+  color: var(--hs-dim);
+}
+
+.starfield {
+  background-color: #02040b;
+  background-image: radial-gradient(1px 1px at 20% 30%, #fff8 50%, transparent 51%), radial-gradient(1px 1px at 70% 80%, #fff6 50%, transparent 51%),
+    radial-gradient(1.5px 1.5px at 40% 70%, #fff9 50%, transparent 51%), radial-gradient(1px 1px at 85% 20%, #fff7 50%, transparent 51%),
+    radial-gradient(1px 1px at 10% 85%, #fff5 50%, transparent 51%), radial-gradient(1.2px 1.2px at 55% 15%, #fff8 50%, transparent 51%),
+    radial-gradient(ellipse at 50% 120%, rgba(34, 211, 238, 0.12), transparent 60%);
+  background-size: 240px 240px, 310px 310px, 420px 420px, 190px 190px, 350px 350px, 270px 270px, 100% 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* maplibre-gl.css is unlayered and sets .maplibregl-map{position:relative}, which would beat Tailwind's
+   layered `absolute` utility and collapse full-bleed map containers to zero height. */
+.maplibregl-map.absolute {
+  position: absolute;
+}

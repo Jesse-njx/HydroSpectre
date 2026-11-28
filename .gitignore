@@ -1,0 +1,23 @@
+# secrets
+.env
+.env.*
+!.env.example
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+# node
+node_modules/
+dist/
+.vite/
+coverage/
+playwright-report/
+test-results/
+# runtime data (db, simulation artifacts, scratch downloads)
+var/
+fixtures/raw/
+*.log
+.DS_Store

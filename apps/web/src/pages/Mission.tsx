@@ -1,0 +1,323 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
+import clsx from 'clsx'
+import { apiPost, type ScenarioParams, type SourceParams, type Station } from '../lib/api'
+import { useJobEvents, useMetrics, useRegion, useRun, useRuns, useSession, useStations } from '../lib/queries'
+import { useRunFrames } from '../lib/useFrames'
+import { useApp, type LayerKey } from '../lib/store'
+import { applyOverrides, createAndRun } from '../lib/actions'
+import { CONC_SCALE, gradientCss, LUT_INFERNO } from '../lib/colormap'
+import { MapView } from '../map/MapView'
+import { DRIFT_HOURS_PER_SECOND } from '../map/ParticleLayer'
+import { Timeline, usePlayback } from '../components/Timeline'
+import { TimeChart } from '../components/charts'
+import { JobProgress } from '../components/JobProgress'
+import { ParamPanel, effectiveCurrent } from '../components/ParamPanel'
+import { StationPanel } from '../components/StationPanel'
+import { Badge, ErrorNote, Icon, Panel, fmt } from '../components/ui'
+
+const LAYERS: { key: LayerKey; label: string }[] = [
+  { key: 'water', label: 'Water & coastline' },
+  { key: 'satellite', label: 'Satellite imagery' },
+  { key: 'flow', label: 'Flow particles' },
+  { key: 'concentration', label: 'Concentration' },
+  { key: 'stations', label: 'Monitoring stations' },
+  { key: 'labels', label: 'Place labels' },
+]
+
+export function useActiveRun(paramName = 'run') {
+  const [sp] = useSearchParams()
+  const runs = useRuns()
+  const fromUrl = sp.get(paramName)
+  const seed = runs.data?.find((r) => r.is_seed)
+  return { runId: fromUrl ?? seed?.id ?? null, runs }
+}
+
+export function Legend({ flow }: { flow: boolean }) {
+  return (
+    <div className="text-[11px]" aria-label="Concentration legend">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <span className="text-[var(--hs-dim)]">{CONC_SCALE.label}</span>
+        <Badge kind="simulated" />
+      </div>
+      <div className="h-2 rounded" style={{ background: gradientCss(LUT_INFERNO) }} />
+      <div className="num mt-0.5 flex justify-between text-[10px] text-[var(--hs-faint)]">
+        <span>{CONC_SCALE.min}</span>
+        <span>1</span>
+        <span>10</span>
+        <span>{CONC_SCALE.max}+</span>
+      </div>
+      {flow && <div className="mt-1 text-[10px] text-[var(--hs-faint)]">Particles follow the model's effective current; animation 1 s = {DRIFT_HOURS_PER_SECOND} h drift. Visual only.</div>}
+    </div>
+  )
+}
+
+export default function Mission() {
+  const [sp, setSp] = useSearchParams()
+  const qc = useQueryClient()
+  const session = useSession()
+  const region = useRegion()
+  const stations = useStations(region.data?.id)
+  const { runId, runs } = useActiveRun()
+  const run = useRun(runId)
+  const ready = run.data?.status === 'succeeded'
+  const metrics = useMetrics(runId, ready)
+  const scenario = run.data?.scenario
+  const params = scenario?.params
+  const frameInterval = params?.frame_interval_hours ?? 2
+  const duration = params?.duration_hours ?? 72
+  const frames = useRunFrames(ready ? runId : null, ready ? run.data!.frame_count : 0, frameInterval)
+  usePlayback(duration, frameInterval, frames.isReady)
+  const jobId = sp.get('job')
+  const job = useJobEvents(jobId)
+  const [draft, setDraft] = useState<ScenarioParams | null>(null)
+  const [panel, setPanel] = useState<'params' | 'layers' | null>(() => (window.innerWidth > 900 ? 'params' : null))
+  const [station, setStation] = useState<Station | null>(null)
+  const [source, setSource] = useState<SourceParams | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const [err, setErr] = useState<unknown>(null)
+  const layers = useApp((s) => s.layers)
+  const hour = useApp((s) => s.hour)
+  const role = session.data?.user.role
+
+  useEffect(() => {
+    if (params) setDraft(structuredClone(params))
+  }, [params])
+  // AI Commander "propose_scenario": load overrides into the draft (nothing runs until the user applies)
+  const pending = useApp((s) => s.pendingOverrides)
+  useEffect(() => {
+    if (pending && params) {
+      setDraft(applyOverrides(params, pending.values))
+      setPanel('params')
+      useApp.getState().setPendingOverrides(null)
+    }
+  }, [pending, params])
+  useEffect(() => {
+    useApp.getState().setActive({ runId, scenarioId: scenario?.id ?? null })
+  }, [runId, scenario?.id])
+  // new run -> rewind. A finished run opened without a live job (e.g. the precomputed baseline) opens on its
+  // final frame so the outcome is visible immediately; Play restarts it from T+0.
+  const opened = useRef<string | null>(null)
+  useEffect(() => {
+    useApp.getState().setPlaying(false)
+    if (ready && !jobId && runId && opened.current !== runId) {
+      opened.current = runId
+      useApp.getState().setHour(duration)
+    } else if (opened.current !== runId) {
+      useApp.getState().setHour(0)
+    }
+  }, [runId, ready, jobId, duration])
+  // job finished -> refresh run, autoplay
+  useEffect(() => {
+    if (job.done) {
+      qc.invalidateQueries({ queryKey: ['run', runId] })
+      qc.invalidateQueries({ queryKey: ['runs'] })
+      if (job.last?.status === 'succeeded') {
+        const t = setTimeout(() => useApp.getState().setPlaying(true), 600)
+        return () => clearTimeout(t)
+      }
+    }
+  }, [job.done, job.last?.status, qc, runId])
+
+  const run_ = async () => {
+    if (!draft || !scenario) return
+    setSubmitting(true)
+    setErr(null)
+    try {
+      const { job: j } = await createAndRun(draft, scenario.seed, `Mission run ${new Date().toISOString().slice(11, 19)} UTC`)
+      setSp({ run: j.run_id!, job: j.job_id })
+    } catch (e) {
+      setErr(e)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  const sources = useMemo(() => (params ? [params.source, ...params.additional_sources] : []), [params])
+  const preview = draft ? effectiveCurrent(draft) : null
+  const flow = useMemo(() => (preview && scenario ? { u: preview.u, v: preview.v, seed: scenario.seed } : undefined), [preview?.u, preview?.v, scenario?.seed]) // eslint-disable-line react-hooks/exhaustive-deps
+  const onStation = useCallback((s: Station) => {
+    setSource(null)
+    setStation(s)
+  }, [])
+  const onSource = useCallback((s: SourceParams) => {
+    setStation(null)
+    setSource(s)
+  }, [])
+
+  const m = metrics.data
+  const k = m ? Math.min(m.time_h.length - 1, Math.round(hour / frameInterval)) : 0
+  const kpis = m
+    ? [
+        { label: 'Modelled affected area', value: fmt(m.affected_area_km2[k], 0), unit: 'km2', kind: 'derived' as const, tip: `Water cells with C >= ${m.threshold} RU x cell area (${m.cell_area_km2.toFixed(2)} km2)` },
+        { label: 'Total mass proxy', value: fmt(m.mass_proxy[k], 0), unit: 'RU*km2', kind: 'simulated' as const, tip: 'Sum of C x cell area' },
+        { label: 'Peak concentration', value: fmt(m.max[k], 2), unit: 'RU', kind: 'simulated' as const, tip: 'Maximum cell value in this frame' },
+        { label: 'Monitoring stations', value: String(stations.data?.length ?? 0), unit: 'sites', kind: 'measured' as const, tip: 'NOAA GLERL weekly sites + NDBC buoy 45005 (cached observations)' },
+      ]
+    : []
+
+  if (region.isError || runs.isError) return <div className="p-6"><ErrorNote error={region.error ?? runs.error} onRetry={() => { region.refetch(); runs.refetch() }} /></div>
+  if (!region.data || !runId) return <div className="grid h-full place-items-center text-[var(--hs-dim)]">Loading Lake Erie grid and baseline run...</div>
+
+  return (
+    <div className="absolute inset-0 overflow-hidden" data-testid="mission">
+      <MapView
+        region={region.data}
+        stations={stations.data}
+        sources={sources}
+        getField={frames.getField}
+        flow={flow}
+        initialView="western_basin"
+        onStationClick={onStation}
+        onSourceClick={onSource}
+        label="Mission Control map of Lake Erie with simulated concentration"
+      />
+
+      {/* scenario header */}
+      <div className="pointer-events-none absolute left-3 right-3 top-3 flex flex-wrap items-start gap-2 md:left-[72px]">
+        <Panel className="pointer-events-auto max-w-[min(560px,100%)] px-3 py-2">
+          <div className="eyebrow">Lake Erie - SDG 6.3 nutrient-transport twin</div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-[family-name:var(--font-display)] text-base font-semibold sm:text-lg" data-testid="scenario-name">{scenario?.name ?? 'Loading scenario...'}</h1>
+            <Badge kind="simulated">{run.data?.is_seed ? 'Simulation (precomputed baseline)' : 'Simulation'}</Badge>
+            {run.data && run.data.status !== 'succeeded' && <span className="chip">{run.data.status}</span>}
+          </div>
+          {run.data && (
+            <div className="num mt-0.5 hidden text-[10px] text-[var(--hs-faint)] sm:block">
+              run {run.data.id.slice(0, 8)} - seed {scenario?.seed} - {run.data.model_version} - dt {Number(run.data.diagnostics.dt_s ?? 0).toFixed(0)} s, Courant {Number(run.data.diagnostics.courant_number ?? 0).toFixed(2)}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      {/* left rail */}
+      <div className="absolute bottom-[132px] left-3 top-[104px] z-10 flex gap-2 md:top-3">
+        <div className="glass flex h-fit flex-col gap-1 p-1">
+          <button className={clsx('btn !p-2', panel === 'params' && '!border-cyan-400/60 !bg-cyan-400/10')} onClick={() => setPanel(panel === 'params' ? null : 'params')} aria-label="Scenario parameters" aria-pressed={panel === 'params'} data-testid="toggle-params">
+            <Icon name="sliders" size={18} />
+          </button>
+          <button className={clsx('btn !p-2', panel === 'layers' && '!border-cyan-400/60 !bg-cyan-400/10')} onClick={() => setPanel(panel === 'layers' ? null : 'layers')} aria-label="Map layers" aria-pressed={panel === 'layers'}>
+            <Icon name="layers" size={18} />
+          </button>
+          <button className="btn !p-2" onClick={() => useApp.getState().requestView('western_basin')} aria-label="Reset view to western basin" title="Reset view">
+            <Icon name="target" size={18} />
+          </button>
+        </div>
+        {panel === 'params' && draft && params && (
+          <Panel className="w-[300px] max-w-[calc(100vw-80px)] overflow-hidden md:mt-[76px]">
+            <ParamPanel base={params} draft={draft} setDraft={setDraft} onRun={run_} canRun={role !== 'viewer'} busy={submitting || (!!jobId && !job.done)} />
+          </Panel>
+        )}
+        {panel === 'layers' && (
+          <Panel className="h-fit w-[240px] p-3 md:mt-[76px]">
+            <div className="eyebrow mb-2">Map layers</div>
+            {LAYERS.map((l) => (
+              <label key={l.key} className="flex cursor-pointer items-center justify-between py-1.5 text-sm">
+                {l.label}
+                <input type="checkbox" checked={layers[l.key]} onChange={(e) => useApp.getState().setLayer(l.key, e.target.checked)} className="accent-cyan-400" />
+              </label>
+            ))}
+            <div className="mt-2 border-t border-[var(--hs-line)] pt-2 text-[10px] text-[var(--hs-faint)]">
+              Basemap: Natural Earth (public domain) + NASA Blue Marble NG via GIBS. Bundled offline.
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1">
+              {(['whole_lake', 'western_basin', 'central_basin', 'eastern_basin'] as const).map((v) => (
+                <button key={v} className="btn !px-2 !py-0.5 text-[11px]" onClick={() => useApp.getState().requestView(v)}>
+                  {v.replace('_', ' ')}
+                </button>
+              ))}
+            </div>
+          </Panel>
+        )}
+      </div>
+
+      {/* right column: KPIs / cards */}
+      <div className="absolute bottom-[132px] right-3 top-3 z-10 hidden w-[288px] flex-col gap-2 md:flex">
+        <Panel className="p-3" data-testid="kpis">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="eyebrow">Situation at T+{hour.toFixed(0)}h</span>
+            <span className="num text-[10px] text-[var(--hs-faint)]">/{duration}h</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {kpis.map((x) => (
+              <div key={x.label} className="rounded-lg border border-[var(--hs-line)] bg-black/20 p-2" title={x.tip}>
+                <div className="text-[10px] leading-tight text-[var(--hs-dim)]">{x.label}</div>
+                <div className="num mt-0.5 text-lg leading-tight">
+                  {x.value} <span className="text-[10px] text-[var(--hs-faint)]">{x.unit}</span>
+                </div>
+                <div className="mt-1">
+                  <Badge kind={x.kind} />
+                </div>
+              </div>
+            ))}
+            {!m && <div className="col-span-2 text-xs text-[var(--hs-dim)]">{ready ? 'Loading metrics...' : 'Waiting for the solver...'}</div>}
+          </div>
+          <div className="mt-3">
+            <Legend flow={layers.flow} />
+          </div>
+        </Panel>
+        {station && (
+          <Panel className="min-h-0 flex-1">
+            <StationPanel regionId={region.data.id} station={station} probe={m?.probes[station.external_id]} frameInterval={frameInterval} onClose={() => setStation(null)} />
+          </Panel>
+        )}
+        {source && (
+          <Panel className="p-3" role="dialog" aria-label={`Source ${source.name}`}>
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="eyebrow">Pollution source (scenario input)</div>
+                <h3 className="font-[family-name:var(--font-display)] font-semibold">{source.name}</h3>
+              </div>
+              <button className="btn !p-1.5" onClick={() => setSource(null)} aria-label="Close source card">
+                <Icon name="close" />
+              </button>
+            </div>
+            <dl className="mt-2 grid grid-cols-2 gap-1 text-xs">
+              <dt className="text-[var(--hs-dim)]">Type</dt>
+              <dd>{source.kind.replace('_', ' ')}</dd>
+              <dt className="text-[var(--hs-dim)]">Load</dt>
+              <dd className="num">{source.intensity} RU*km2/h</dd>
+              <dt className="text-[var(--hs-dim)]">Footprint</dt>
+              <dd className="num">sigma {source.radius_m / 1000} km</dd>
+              <dt className="text-[var(--hs-dim)]">Location</dt>
+              <dd className="num">
+                {source.lat.toFixed(3)}, {source.lon.toFixed(3)}
+              </dd>
+            </dl>
+            <p className="mt-2 text-[11px] text-[var(--hs-faint)]">{region.data.presets.sources.find((p) => p.id === source.id)?.note} Load is a user assumption in relative units, not a measured tributary load.</p>
+          </Panel>
+        )}
+      </div>
+
+      {/* job progress */}
+      {jobId && !(job.done && job.last?.status === 'succeeded') && (
+        <div className="absolute left-1/2 top-24 z-20 -translate-x-1/2">
+          <JobProgress events={job.events} transport={job.transport} title="Simulation job" onCancel={() => apiPost(`/api/v1/jobs/${jobId}/cancel`).catch(() => undefined)} />
+        </div>
+      )}
+      {!!err && (
+        <div className="absolute left-1/2 top-24 z-20 w-[360px] -translate-x-1/2">
+          <ErrorNote error={err} onRetry={run_} />
+        </div>
+      )}
+
+      {/* bottom timeline */}
+      <div className="absolute bottom-3 left-3 right-3 z-10">
+        <Panel className="flex flex-col lg:flex-row lg:items-stretch">
+          <div className="min-w-0 flex-1">
+            <Timeline duration={duration} frameInterval={frameInterval} buffered={frames.buffered} frameCount={run.data?.frame_count ?? 0} />
+            <div className="hidden px-3 pb-2 text-[10px] text-[var(--hs-faint)] sm:block">
+              Space play/pause - arrow keys step {frameInterval} h frames - click the chart to seek. Frames are the solver's float32 output, interpolated between saved steps.
+            </div>
+          </div>
+          {m && (
+            <div className="hidden w-[340px] border-l border-[var(--hs-line)] p-2 lg:block" data-testid="mini-chart">
+              <TimeChart hours={m.time_h} unit="km2" yLabel="Affected area" height={70} series={[{ name: 'Area >= threshold', color: '#f59e0b', values: m.affected_area_km2 }]} />
+            </div>
+          )}
+        </Panel>
+      </div>
+    </div>
+  )
+}

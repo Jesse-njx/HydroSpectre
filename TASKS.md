@@ -1,0 +1,77 @@
+# TASKS: status of the HydroSpectre build
+
+Legend: **Done** means implemented and exercised by tests or screenshots. **Stub / labelled** means present but intentionally limited, and the UI says so. **Not done** means absent.
+
+## P0
+
+| Item | Status | Evidence |
+|---|---|---|
+| Real Lake Erie mask (Natural Earth 10m, public domain) | Done | `fixtures/region_lake_erie.json` (checksum), `test_mass_conserved_without_decay_on_real_lake_mask` |
+| Map (MapLibre, tilted 2.5-D, offline basemap) | Done | screenshots 03/04; no CDN; 2-D canvas fallback without WebGL |
+| Advection-diffusion-source-decay engine with CFL substeps | Done | 13 solver acceptance tests in `services/api/tests/test_solver.py` |
+| Parameter changes re-run the real solver | Done | E2E `mission-to-comparison` (wind 225 to 270, new run verified via API), `test_parameters_really_change_the_result` |
+| Synchronised dual-map intervention studio, same scale, seed and threshold | Done | E2E, screenshots 05/06, `test_comparison_source_reduction_is_exactly_proportional` |
+| Result statistics (mass proxy, mean/max, area above threshold) | Done | KPIs, curves, report |
+| Backend API with roles, workspace scoping, Problem Details, idempotency, SSE jobs | Done | 54 pytest tests |
+| Offline fixtures with provenance | Done | `fixtures/provenance.json` (41 downloads with sha256), docs/assets.md |
+| Landing page, one-click sample roles, Reset demo | Done | screenshots 01, E2E `roles-and-reset` |
+
+## P1
+
+| Item | Status | Notes |
+|---|---|---|
+| Opening fly-to (globe, 4.2 s, skippable, remembered per session, reduced-motion aware) | Done | MapLibre globe; static Blue Marble poster without WebGL. Mid-flight frames look soft because the bundled raster tiles stop at z4 (see screenshot 02) |
+| Satellite Intel split viewer (true colour vs chl-a, opacity, zoom/pan, evidence drawer) | Done | 5 historical dates; RGB labelled "visual reference" only |
+| Station photos with licences | Done | 11 Commons photos, credited in the UI; labelled "representative, not necessarily this station" |
+| LLM tools (OpenAI-compatible, validated whitelist, confirmation for writes) | Done | One live smoke call during development (about 2.1k tokens) produced valid `compare_interventions` + `set_map_view`. Tests use a mock transport; no network |
+| Deterministic parser fallback (labelled) | Done | `test_deterministic_parser_presets`, E2E `commander` |
+| TTS (browser speechSynthesis, opt-in, stop, mute, captions) / STT (Web Speech, consent first) | Done (browser-dependent) | Not testable headless; text input always works |
+
+## P2
+
+| Item | Status | Notes |
+|---|---|---|
+| Reports / scenario manifest (JSON, CSV, MD with sha256, seed, parameters, versions, limitations) | Done | E2E download check |
+| Optimised GPU particles | Done | WebGL2 custom layer, 3,500 points, seeded, driven by the run's effective current |
+| Real raster initial condition | Partial | The API accepts `initial_condition_id = modis-chl-<date>` (chl/10, labelled). **There is no UI control for it**; the default demo starts from zero |
+| Historical wind/current forcing | Not done | NDBC 45005 data are displayed in Field Ops but are not used as model forcing; the model uses uniform user-set wind and current |
+
+## Stubbed or labelled on purpose
+
+- **Cost estimates:** not modelled. The Intervention Studio says so; there is no cost input.
+- **Camera feeds:** none. Field Ops shows "Not implemented: no camera feeds" instead of a fake feed.
+- **pH:** not in the GLERL datashare, so it is shown as "unavailable".
+- **Data-source registration (admin):** stores metadata only. The server never fetches the URL (an SSRF guard), so there is no import pipeline.
+- **"Live source" data mode:** never used. All observations are cached snapshots and are labelled as such.
+
+## Not done / not verified
+
+- **Docker Compose stack:** the files exist and `docker compose config` passes, but the images were **not built or run**, so Postgres has not been exercised. All tests run on SQLite.
+- **Redis / separate worker:** not implemented. The in-process bounded executor is a documented single-instance limitation: running jobs are lost on restart and marked failed on the next start.
+- **PostGIS:** not used. Geometry is GeoJSON in a JSON column and spatial work happens in the application layer.
+- **TypeScript client types from OpenAPI:** not generated. `packages/contracts/openapi.json` exists, and the web app uses hand-written types in `src/lib/api.ts`.
+- **pip-audit:** not run because it is not installed. `pnpm audit` reports no known vulnerabilities.
+- **Lighthouse / FPS:** not measured. The only measurement is that a cold reload of `/mission` shows the baseline KPIs in about 1.7 s (Playwright, local, headless).
+- **Accessibility:** no full audit. Keyboard shortcuts, ARIA labels and focus rings exist; native `confirm()` is used for Reset demo.
+- **Real-device check:** mobile was only checked headlessly at 390 px. KPI cards are hidden on mobile Mission Control; the timeline and map remain.
+
+## Deviations from the spec
+
+- **Map engine:** MapLibre globe + 2.5-D map instead of Cesium/Three.js. One engine serves both the globe and the maps.
+- **TypeScript:** 6.0.3, because typescript-eslint does not support TS 7 yet.
+- **Database:** SQLite by default, which the spec allows as a labelled single-instance demo. Postgres is supported via compose but unverified.
+- **AI Commander:** a global drawer. `/commander` redirects to `/mission`.
+- **Playwright browser:** the bundled browser cache was incomplete on this machine, so tests run with `PW_CHANNEL=chrome`, which uses the installed Chrome headlessly with a throwaway profile.
+
+## Verification commands (last run)
+
+```bash
+cd services/api && .venv/bin/python -m pytest        # 54 passed
+cd apps/web && npx tsc -b --noEmit                   # exit 0
+cd apps/web && npx eslint src                        # 0 problems
+cd apps/web && npx vitest run                        # 9 passed
+cd apps/web && npm run build                         # built
+cd apps/web && npm run check:bundle-secrets          # OK
+cd apps/web && PW_CHANNEL=chrome npx playwright test # 4 passed (with ./scripts/dev.sh running)
+cd apps/web && pnpm audit                            # no known vulnerabilities
+```

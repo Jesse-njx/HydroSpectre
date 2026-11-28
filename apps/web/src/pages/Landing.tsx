@@ -1,0 +1,142 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { maplibregl } from '../map/maplibre'
+import type { Map as MlMap } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import { useRegion, useSession } from '../lib/queries'
+import { buildStyle } from '../map/style'
+import { webglAvailable } from '../map/MapView'
+import { DemoLoginButtons } from '../components/DemoLogin'
+import { Logo } from '../components/ui'
+
+const ERIE = { center: [-82.95, 41.78] as [number, number], zoom: 7.4, pitch: 48, bearing: -12 }
+const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+function Globe({ onReady, mapRef }: { onReady: () => void; mapRef: React.MutableRefObject<MlMap | null> }) {
+  const el = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    // outline of Lake Erie is not needed at globe scale; pass an empty geometry
+    const map = new maplibregl.Map({
+      container: el.current!,
+      style: buildStyle({ type: 'Polygon', coordinates: [] }, { globe: true }),
+      center: [-60, 28],
+      zoom: 1.55,
+      attributionControl: false,
+      interactive: false,
+      canvasContextAttributes: { antialias: true },
+    })
+    mapRef.current = map
+    let raf = 0
+    let spinning = true
+    map.on('load', () => {
+      onReady()
+      const spin = () => {
+        if (spinning && !map.isMoving() && !reduced()) {
+          const c = map.getCenter()
+          map.jumpTo({ center: [c.lng + 0.035, c.lat] })
+        }
+        raf = requestAnimationFrame(spin)
+      }
+      raf = requestAnimationFrame(spin)
+    })
+    map.on('movestart', (e) => {
+      if ((e as { originalEvent?: unknown }).originalEvent === undefined && map.getZoom() > 2) spinning = false
+    })
+    return () => {
+      cancelAnimationFrame(raf)
+      map.remove()
+      mapRef.current = null
+    }
+  }, [onReady, mapRef])
+  return <div ref={el} className="absolute inset-0" aria-label="Rotating Earth (NASA Blue Marble)" role="img" />
+}
+
+export default function Landing() {
+  const session = useSession()
+  const region = useRegion(!!session.data)
+  const nav = useNavigate()
+  const [gl] = useState(webglAvailable)
+  const [ready, setReady] = useState(false)
+  const [flying, setFlying] = useState(false)
+  const [readout, setReadout] = useState<{ lat: number; lon: number; alt: number } | null>(null)
+  const mapRef = useRef<MlMap | null>(null)
+  const onReady = useRef(() => setReady(true)).current
+
+  const finish = () => {
+    sessionStorage.setItem('hs.introSeen', '1')
+    nav('/mission')
+  }
+
+  const enter = () => {
+    const map = mapRef.current
+    if (!gl || !map || reduced()) return finish()
+    setFlying(true)
+    map.on('move', () => {
+      const c = map.getCenter()
+      setReadout({ lat: c.lat, lon: c.lng, alt: 40075 / 2 ** map.getZoom() })
+    })
+    map.flyTo({ ...ERIE, duration: 4200, essential: true, curve: 1.6, easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2) })
+    map.once('moveend', () => setTimeout(finish, 350))
+  }
+
+  return (
+    <div className="starfield relative h-full overflow-hidden" data-testid="landing">
+      {gl ? (
+        <Globe onReady={onReady} mapRef={mapRef} />
+      ) : (
+        <div className="absolute inset-0 grid place-items-center">
+          <img src="/img/world_bm_poster.webp" alt="NASA Blue Marble world mosaic (static fallback, no WebGL)" className="max-h-[80vh] rounded-full opacity-80 shadow-[0_0_120px_rgba(34,211,238,0.25)]" />
+        </div>
+      )}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_35%,rgba(3,7,17,0.85)_80%)]" />
+
+      {!flying && (
+        <div className="absolute inset-x-0 bottom-0 top-0 flex flex-col justify-end bg-gradient-to-t from-[rgba(3,7,17,0.96)] via-[rgba(3,7,17,0.75)] to-transparent p-6 sm:bg-none sm:p-10">
+          <div className="max-w-3xl transition-opacity duration-1000" style={{ opacity: ready || !gl ? 1 : 0.0 }}>
+            <div className="mb-3 flex items-center gap-3">
+              <Logo size={44} />
+              <div className="eyebrow">K-Dub Track 1 - SDG 6.3 water quality</div>
+            </div>
+            <h1 className="font-[family-name:var(--font-display)] text-5xl font-semibold tracking-tight sm:text-7xl">HydroSpectre</h1>
+            <p className="mt-2 font-[family-name:var(--font-display)] text-xl text-cyan-200 sm:text-2xl">See the Invisible. Simulate the Future.</p>
+            <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--hs-dim)]">
+              A geospatial digital twin of Lake Erie's harmful-algal-bloom nutrient problem: real NOAA and NASA observations, a verifiable advection-diffusion transport model, and side-by-side treatment scenarios. Educational - not a forecast or a drinking-water safety tool.
+            </p>
+            <div className="mt-6">
+              {session.data ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <button className="btn btn-primary !px-5 !py-3 text-base" onClick={enter} disabled={!region.data && gl} data-testid="enter">
+                    Enter Mission Control
+                  </button>
+                  <span className="text-xs text-[var(--hs-dim)]">Signed in as {session.data.user.role} (sample role)</span>
+                </div>
+              ) : (
+                <div className="glass max-w-2xl p-4">
+                  <div className="eyebrow mb-2">One-click demo sign-in</div>
+                  <DemoLoginButtons />
+                </div>
+              )}
+            </div>
+            <p className="mt-6 text-[10px] text-[var(--hs-faint)]">Earth imagery: NASA Blue Marble Next Generation via NASA GIBS (public domain). Runs fully offline.</p>
+          </div>
+        </div>
+      )}
+
+      {flying && (
+        <div className="pointer-events-none absolute left-6 top-6 sm:left-10 sm:top-10">
+          <div className="eyebrow">Case study</div>
+          <div className="font-[family-name:var(--font-display)] text-2xl font-semibold">Lake Erie - Western Basin</div>
+          <div className="text-sm text-cyan-200">Harmful algal blooms & nutrient loading</div>
+          {readout && (
+            <div className="num mt-2 text-xs text-[var(--hs-dim)]">
+              {readout.lat.toFixed(3)} N {Math.abs(readout.lon).toFixed(3)} W - view width ~{readout.alt.toFixed(0)} km
+            </div>
+          )}
+        </div>
+      )}
+      <button className="btn absolute right-4 top-4 !py-1 text-xs" onClick={finish} disabled={!session.data} data-testid="skip" aria-label="Skip intro">
+        Skip intro
+      </button>
+    </div>
+  )
+}
