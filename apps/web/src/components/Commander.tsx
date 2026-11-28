@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import { apiGet, apiPost, ApiError, type Scenario, type SessionInfo } from '../lib/api'
-import { useCapabilities, useJobEvents, useRegion, useRuns } from '../lib/queries'
+import { useApiReachable, useCapabilities, useJobEvents, useRegion, useRuns } from '../lib/queries'
 import { useApp, type LayerKey, type ViewKey } from '../lib/store'
 import { applyOverrides, createAndRun, startComparison, type InterventionSpec } from '../lib/actions'
 import { Icon } from './ui'
@@ -116,6 +116,7 @@ export function Commander({ session }: { session: SessionInfo }) {
   const open = useApp((s) => s.commanderOpen)
   const setOpen = useApp((s) => s.setCommanderOpen)
   const caps = useCapabilities()
+  const probe = useApiReachable()
   const region = useRegion()
   const runs = useRuns()
   const nav = useNavigate()
@@ -303,6 +304,8 @@ export function Commander({ session }: { session: SessionInfo }) {
   const stopListening = () => recRef.current?.stop()
 
   const live = caps.data?.ai.live_available
+  // The server probes the model endpoint itself; this poll only reads the result (shared with the header's API check).
+  const modelPaused = !!live && probe.data?.ai.endpoint_probe?.ok === false
   return (
     <aside
       className={clsx(
@@ -326,6 +329,13 @@ export function Commander({ session }: { session: SessionInfo }) {
               {live ? `LLM chain: primary${caps.data?.ai.fallback_model?.configured ? ' + fallback' : ''} + rules` : 'Rule parser (no LLM configured)'}
             </span>
             <span className="text-[var(--hs-faint)]">tools validated server-side</span>
+          </div>
+          <div className="mt-1 text-xs">
+            {modelPaused && (
+              <span className="chip badge-cached" data-testid="ai-paused" title="The server checks the model endpoint every few seconds. While it does not answer, commands go straight to the rule parser instead of waiting.">
+                Model not answering right now: rules answer until it recovers
+              </span>
+            )}
           </div>
           {lastEngine && (
             <div className="mt-1 text-[11px] text-[var(--hs-dim)]" data-testid="last-engine">

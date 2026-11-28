@@ -261,6 +261,8 @@ export interface Capabilities {
     model: string | null
     primary?: { configured: boolean; requested_model: string | null; timeout_s: number }
     fallback_model?: { configured: boolean; requested_model: string | null; timeout_s: number }
+    /** Server-side reachability probe of the model endpoint; absent when the probe is off. */
+    endpoint_probe?: { ok: boolean | null; latency_ms?: number | null; checked_at?: number | null } | null
   }
   database: string
   model_version: string
