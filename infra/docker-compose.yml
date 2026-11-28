@@ -3,8 +3,11 @@
 name: hydrospectre
 services:
   web:
-    build: { context: .., dockerfile: apps/web/Dockerfile }
-    ports: ["127.0.0.1:8080:8080"]
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+      args: { VITE_BASE_PATH: "${VITE_BASE_PATH:-/}" }
+    ports: ["${WEB_BIND:-127.0.0.1:8080}:8080"]  # WEB_BIND=0.0.0.0:31861 to publish on another address/port
     depends_on: { api: { condition: service_healthy } }
     networks: [edge, internal]
     read_only: true

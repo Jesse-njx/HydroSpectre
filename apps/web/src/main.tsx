@@ -1,3 +1,5 @@
+import './lib/basePath' // first: patches URL handling when served under a path prefix
+import { BASE } from './lib/basePath'
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
@@ -36,7 +38,7 @@ const Loading = () => <div className="grid h-full place-items-center text-[var(-
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>
-      <BrowserRouter>
+      <BrowserRouter basename={BASE || undefined}>
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<Landing />} />

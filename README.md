@@ -1,5 +1,7 @@
 # HydroSpectre
 
+**Live demo:** https://csclub.uwaterloo.ca/~j49ni/hydrospectre/ (pick a sample role: Analyst, Viewer or Admin; no password).
+
 **See the Invisible. Simulate the Future.** A geospatial digital twin of Lake Erie's nutrient / harmful-algal-bloom problem (K-Dub Track 1, SDG 6.3). Real NOAA and NASA observations, a verifiable 2-D advection-diffusion transport model, and side-by-side treatment scenarios, all running offline.
 
 > Educational transport proxy. Concentrations are **relative units (RU)**, not calibrated chlorophyll-a or microcystin. Not a forecast and not a drinking-water safety tool.
@@ -213,3 +215,9 @@ Screenshots (1440x900, 1920x1080 and 390x844) are in `docs/screenshots/`. Regene
 - uvicorn (BSD)
 
 The inferno colour-map control points come from matplotlib (CC0). No templates or pre-existing project code were reused; everything was written during the event.
+
+## Serving under a path prefix
+
+The live demo runs behind a reverse proxy at a path prefix (`/~user/app/`). Build the web app with
+`VITE_BASE_PATH=/~user/app/` and serve it with `vite preview`: assets, routes and API calls then carry the prefix
+(`apps/web/src/lib/basePath.ts`). With the default `/` nothing changes.

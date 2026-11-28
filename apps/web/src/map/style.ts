@@ -1,7 +1,8 @@
 import type { StyleSpecification } from 'maplibre-gl'
+import { withBase } from '../lib/basePath'
 
 // Offline basemap: Natural Earth vectors (public domain) + NASA Blue Marble raster tiles, all bundled under /public.
-// No online tile service is required.
+// No online tile service is required. URLs go through withBase() because MapLibre loads them from its worker.
 
 const R = 6378137
 export const mercToLngLat = (x: number, y: number): [number, number] => [
@@ -27,18 +28,18 @@ export function buildStyle(lake: GeoJSON.Geometry, opts: { globe?: boolean } = {
     sources: {
       bm: {
         type: 'raster',
-        tiles: ['/tiles/bm/{z}/{x}/{y}.jpg'],
+        tiles: [withBase('/tiles/bm/{z}/{x}/{y}.jpg')],
         tileSize: 256,
         maxzoom: 4,
         attribution: 'NASA Blue Marble NG (GIBS)',
       },
-      erieBm: { type: 'image', url: '/img/erie_bm.webp', coordinates: ERIE_BM_COORDS },
-      land: { type: 'geojson', data: '/geo/land.json', attribution: 'Natural Earth' },
-      worldLand: { type: 'geojson', data: '/geo/world_land.json' },
-      lakes: { type: 'geojson', data: '/geo/lakes.json' },
-      states: { type: 'geojson', data: '/geo/states.json' },
-      countries: { type: 'geojson', data: '/geo/countries.json' },
-      rivers: { type: 'geojson', data: '/geo/rivers.json' },
+      erieBm: { type: 'image', url: withBase('/img/erie_bm.webp'), coordinates: ERIE_BM_COORDS },
+      land: { type: 'geojson', data: withBase('/geo/land.json'), attribution: 'Natural Earth' },
+      worldLand: { type: 'geojson', data: withBase('/geo/world_land.json') },
+      lakes: { type: 'geojson', data: withBase('/geo/lakes.json') },
+      states: { type: 'geojson', data: withBase('/geo/states.json') },
+      countries: { type: 'geojson', data: withBase('/geo/countries.json') },
+      rivers: { type: 'geojson', data: withBase('/geo/rivers.json') },
       erie: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: lake } },
     },
     layers: [
