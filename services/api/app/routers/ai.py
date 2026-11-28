@@ -94,15 +94,22 @@ def command(body: CommandIn, request: Request, db: Session = Depends(get_db), p:
     use_live = body.prefer == "auto" and not isinstance(provider, DisabledProvider)
     if use_live and sess.ai_requests_used >= s.ai_max_requests_per_session:
         use_live, note = False, "Live AI request quota for this session is used up; deterministic parser used."
+    answered: dict = {"by": "rules", "provider": None, "model": None, "attempts": []}
     if use_live:
         sess.ai_requests_used += 1
         db.commit()
         try:
-            calls, text, usage = cmd.live_plan(provider, body.message, ctx)
+            calls, text, usage, res = cmd.live_plan(provider, body.message, ctx)
             mode = "live"
+            answered = {"by": res.provider_label or "primary", "provider": res.provider_label or "primary",
+                        "model": res.model, "attempts": res.attempts}
+            if res.attempts:
+                note = "Primary model unavailable (" + ", ".join(a["code"] for a in res.attempts) + "); fallback model answered."
         except ProviderError as e:
-            note = f"Live AI unavailable ({e.code}); deterministic parser used."
-            log.warning("ai fallback code=%s", e.code)
+            answered["attempts"] = e.attempts
+            tried = ", ".join(f"{a['provider']}: {a['code']}" for a in e.attempts) or e.code
+            note = f"Live AI unavailable ({tried}); deterministic rule parser used."
+            log.warning("ai fallback to rules codes=%s", [a.get("code") for a in e.attempts] or [e.code])
     if mode == "deterministic":
         calls, text = cmd.parse_command(body.message)
     actions = []
@@ -124,8 +131,15 @@ def command(body: CommandIn, request: Request, db: Session = Depends(get_db), p:
     db.commit()
     return {"mode": mode, "text": text, "note": note or None, "actions": actions, "usage": usage,
             "ai_requests_used": sess.ai_requests_used, "ai_requests_limit": s.ai_max_requests_per_session,
-            "labels": {"mode": "Live LLM (GLM via OpenAI-compatible API)" if mode == "live"
-                       else "Deterministic command parser (no LLM)"}}
+            "answered_by": answered,
+            "labels": {"mode": _label(answered)}}
+
+
+def _label(a: dict) -> str:
+    if a["by"] == "rules":
+        return "Deterministic rule parser (no LLM)"
+    who = "Primary model" if a["by"] == "primary" else "Fallback model"
+    return f"{who}: {a['model'] or 'model id not reported'} (as reported by the provider)"
 
 
 @router.post("/describe")

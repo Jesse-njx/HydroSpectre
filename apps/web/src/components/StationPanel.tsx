@@ -138,7 +138,7 @@ export function StationPanel({ regionId, station, probe, frameInterval = 2, onCl
                     <td className="num py-1 text-right">
                       {o ? (o.value === null ? 'below detection' : `${fmt(o.value, 2)} ${o.unit}`) : <span className="text-[var(--hs-faint)]">unavailable</span>}
                     </td>
-                    <td className="py-1 pl-2 text-right text-[10px] text-[var(--hs-faint)]">{o ? `${o.observed_at.slice(0, 10)} - ${o.quality_flag}` : ''}</td>
+                    <td className="py-1 pl-2 text-right text-[10px] text-[var(--hs-faint)]">{o ? `${o.observed_at.slice(0, 10)} - ${o.quality_flag}` : k === 'ph' ? 'not reported in the GLERL datashare' : 'no record at this station'}</td>
                   </tr>
                 )
               })}

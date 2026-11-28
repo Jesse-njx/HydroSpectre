@@ -1,6 +1,6 @@
 # HydroSpectre — Pitch and Demo Video Script
 
-Status: DRAFT written before the build was audited. Every product claim below must be re-checked against the shipped build (see "Confirm before recording"). Deck: https://claude.ai/artifact/EmAFuP3zr1zxaoTsbgoBet
+Status: demo steps reconciled with the build agent's report on 2026-11-28; the coordinator's independent audit is recorded under "Audit result" once done. Deck: https://claude.ai/artifact/EmAFuP3zr1zxaoTsbgoBet
 
 Track 1, SDG 6.3. Format assumed from the event site: 2 min live pitch + 3 min Q&A; YouTube demo video of about 2 min (aim for 1:55).
 
@@ -24,11 +24,12 @@ Track 1, SDG 6.3. Format assumed from the event site: 2 min live pitch + 3 min Q
 
 ### Live demo — 60 seconds
 
-1. Fly-in to the western basin. "This is Lake Erie."
-2. Play the 72-hour run. "That plume is solver output from the server, not an animation."
-3. Raise the wind, rerun. "Different input, different result."
-4. Say or type: "Compare a 30% source reduction against the baseline." "Two maps, same camera, same colour scale, same weather."
-5. Point at the difference curve, then download the manifest. "Seed, parameters, model version. Anyone can rerun it."
+0. Before the pitch: sign in as Admin, Reset demo, sign out.
+1. Click Analyst (Sample Role), then Enter Mission Control. Fly-in to the western basin. "This is Lake Erie."
+2. Mission Control opens at T+72h on the precomputed baseline. Press Play to run it from T+0. "That plume is solver output from the server, not an animation."
+3. Set "Wind from" to 270 and click Apply & run simulation. Real job stages appear. "Different input, different result."
+4. Open AI Commander, click the preset "Compare a 30% source reduction against the baseline", then Execute plan. If the model is slow the rule parser answers and says so. "Two maps, same camera, same colour scale, same weather."
+5. In Intervention Studio turn on Difference overlay. Mass proxy reads -30.0% because the model is linear in the source; say that rather than letting a judge discover it. Then click JSON to download the manifest. "Seed, parameters, model version. Anyone can rerun it."
 
 If anything stalls: say "let me try that again" once, then play the recorded backup.
 
@@ -59,7 +60,7 @@ Also capture one still of the dual-map comparison for the deck's demo slide.
 | Where does the data come from? | Sources, licences and dates are in docs/assets.md. Anything without a source shows as unavailable. |
 | What does the AI do? | It turns a sentence into a validated tool call. It cannot run anything outside a fixed list, and with no key a rule parser takes over. |
 
-Volunteer one weakness before being asked: currents are uniform or synthetic, not measured.
+Volunteer one weakness before being asked: currents are a uniform background plus a wind term, not measured, so a 30% source cut gives exactly 30% less mass.
 
 ## Submission text (draft)
 
@@ -67,9 +68,15 @@ Volunteer one weakness before being asked: currents are uniform or synthetic, no
 
 **Description:** HydroSpectre lets a watershed manager change one input and see how pollution would move through Lake Erie. A real advection–diffusion solver runs on the server over a grid masked to the lake outline; the map, timeline and statistics are its output. An intervention studio runs a baseline and a reduction scenario under identical conditions and shows the computed difference on two synced maps. A voice Commander turns plain English into validated simulation commands. Every figure is labelled measured, derived or simulated, and each run exports a manifest with seed, parameters and model version. It is a teaching and planning proxy for SDG 6.3, not a forecast.
 
+## Audit result (2026-11-28)
+
+Reproduced by the auditing session: 59 backend tests (13 of them solver acceptance tests: mass conservation, symmetric diffusion, centroid drift, linear source scaling, bit-identical reruns, no flow across land), 9 unit tests, typecheck, the bundle secret check and 6 Playwright tests pass; scenario endpoints return 401 without a session; a viewer is refused by the backend. Not verified: a live model answer in this audit (the endpoint timed out for the build agent and the rule parser answered, labelled as such), the fallback model (its key returns HTTP 402), Docker, voice input.
+
+Demo risk: the Commander may answer from the rule parser after about 12 s. The preset comparison command works either way; do not promise "the AI understood that" unless the label says a model answered.
+
 ## Confirm before recording
 
-- [ ] The solver acceptance tests pass in the shipped build
+- [x] The solver acceptance tests pass in the shipped build
 - [ ] The Commander comparison command works with the live model and with AI disabled
 - [ ] The manifest download contains seed, parameters and version
 - [ ] Each "what is real" claim on the deck matches the build

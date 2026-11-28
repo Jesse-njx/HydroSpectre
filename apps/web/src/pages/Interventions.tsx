@@ -190,6 +190,7 @@ export default function Interventions() {
             <Icon name="spark" /> {running ? 'Comparison running...' : 'Run comparison'}
           </button>
           {!canRun && <p className="mt-1 text-[11px] text-amber-300">Viewer role cannot run comparisons.</p>}
+          {canRun && !chosen.length && <p className="mt-1 text-[11px] text-amber-300">Select at least one intervention card to compare.</p>}
           {!!err && <div className="mt-2"><ErrorNote error={err} onRetry={run} /></div>}
         </div>
       </Panel>

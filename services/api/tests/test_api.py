@@ -349,3 +349,14 @@ def test_report_csv_cells_are_formula_safe():
     assert _csv_safe("@SUM(A1)") == "'@SUM(A1)"
     assert _csv_safe("-12.5") == "-12.5"  # numbers stay numbers
     assert _csv_safe("Baseline") == "Baseline"
+
+
+def test_modis_initial_condition_seeds_the_field_and_unknown_dates_are_rejected(analyst, region_id):
+    _, clean = run_scenario(analyst, region_id, duration_hours=6, frame_interval_hours=6)
+    _, sat = run_scenario(analyst, region_id, duration_hours=6, frame_interval_hours=6,
+                          initial_condition_id="modis-chl-2011-10-09")
+    m0 = analyst.get(f"/api/v1/simulations/{clean}/metrics").json()["metrics"]["mass_proxy"][0]
+    m1 = analyst.get(f"/api/v1/simulations/{sat}/metrics").json()["metrics"]["mass_proxy"][0]
+    assert m0 == 0 and m1 > 0  # T+0 comes from the cached MODIS chl-a grid (chl/10)
+    bad = analyst.post("/api/v1/scenarios", json=scenario_body(region_id, initial_condition_id="modis-chl-2000-01-01"))
+    assert bad.status_code == 422

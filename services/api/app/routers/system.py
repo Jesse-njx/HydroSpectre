@@ -47,10 +47,17 @@ def readyz(db: Session = Depends(get_db)):
 def capabilities():
     s = get_settings()
     return {
-        "ai": {"mode": s.ai_mode if s.ai_configured or s.ai_mode != "live" else "disabled",
-               "live_available": s.ai_configured,
+        "ai": {"mode": s.ai_mode if (s.ai_configured or s.ai_fallback_configured) or s.ai_mode != "live" else "disabled",
+               "live_available": s.ai_configured or s.ai_fallback_configured,
                "fallback": "deterministic English command parser (labelled in UI)",
-               "model": s.ai_model if s.ai_configured else None},
+               "model": s.ai_model if s.ai_configured else None,
+               "chain": ["primary" if s.ai_configured else None, "fallback" if s.ai_fallback_configured else None,
+                         "rules"],
+               "primary": {"configured": s.ai_configured, "requested_model": s.ai_model if s.ai_configured else None,
+                           "timeout_s": s.ai_primary_timeout_seconds},
+               "fallback_model": {"configured": s.ai_fallback_configured,
+                                  "requested_model": s.ai_fallback_model if s.ai_fallback_configured else None,
+                                  "timeout_s": s.ai_fallback_timeout_seconds}},
         "tts": {"provider": "browser speechSynthesis", "server": False},
         "stt": {"provider": "browser Web Speech API (optional, requires user consent)", "server": False},
         "map": {"basemap": "offline Natural Earth vector + NASA Blue Marble raster tiles (bundled)", "online_tiles": False},

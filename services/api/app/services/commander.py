@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from ..providers.ai import AIProvider, ProviderError
+from ..providers.ai import AIProvider, AIResult, ProviderError
 from ..schemas.scenario import InterventionIn
 from .reports import LIMITATIONS
 

@@ -6,7 +6,7 @@
 2. Sign in as **Admin (Sample Role)** and click **Reset demo** in the top bar, then confirm. The workspace is now back to the deterministic seed: one precomputed baseline run, 37 frames, peak affected area 1,208 km².
 3. Click **Sign out**, so the demo starts on the landing page.
 
-Optional: set `AI_MODE=disabled` in `.env` so the Commander uses the labelled deterministic parser and spends no credits. With live AI on, the drawer shows "Live LLM: <model>" and a "Use deterministic parser" bypass.
+Optional: set `AI_MODE=disabled` in `.env` so the Commander uses the labelled deterministic parser and spends no credits. With live AI on, the drawer badge reads "LLM chain: primary + fallback + rules". Each reply is labelled "Primary model: <id>", "Fallback model: <id>" (the id the provider reported) or "Deterministic rule parser". The drawer shows elapsed seconds while waiting, and a "Use deterministic parser" bypass is available. If the primary is slow, expect up to about 12 s before failover.
 
 ## Click path
 

@@ -33,6 +33,8 @@ def all_sources(params: dict) -> list[dict]:
 
 def validate_scenario_geometry(params: dict) -> None:
     g = load_region_grid()
+    if params.get("initial_condition_id"):
+        initial_condition(params["initial_condition_id"])  # 422 unknown_initial_condition at creation, not in the job
     for s in all_sources(params):
         if not g.is_water(s["lon"], s["lat"]):
             raise ProblemError(422, "source_not_in_water",

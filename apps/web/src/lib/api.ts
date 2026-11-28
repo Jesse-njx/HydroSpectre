@@ -255,7 +255,13 @@ export interface Observation {
   quality_flag: string
 }
 export interface Capabilities {
-  ai: { mode: string; live_available: boolean; model: string | null }
+  ai: {
+    mode: string
+    live_available: boolean
+    model: string | null
+    primary?: { configured: boolean; requested_model: string | null; timeout_s: number }
+    fallback_model?: { configured: boolean; requested_model: string | null; timeout_s: number }
+  }
   database: string
   model_version: string
   demo_login: boolean

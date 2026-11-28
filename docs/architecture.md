@@ -100,12 +100,18 @@ on the Lake Erie water mask.
   4. The response is the validated plan plus references.
 - Execution goes through the same API endpoints as manual clicks.
 - `describe` builds text from templates and stored statistics. An optional LLM polish is kept only if every number survives unchanged.
-- Provider hardening:
+- Provider chain (`ProviderChain` in `providers/ai.py`):
+  - The primary is called with a 12 s timeout and no retries.
+  - On timeout, connection error, 429, 402, 5xx, a bad response or an open circuit, the fallback provider is called once.
+  - If that also fails, the deterministic rule parser answers.
+  - The response carries `answered_by` (`primary` / `fallback` / `rules`) and the model id **reported by the provider**, plus the codes of any failed attempts. The UI label and note come from these fields.
+  - HTTP 402 (no credit) fails fast and parks that provider for 10 minutes.
+- Provider hardening (each provider):
   - timeout
-  - at most 2 retries with backoff and jitter, honouring Retry-After
   - concurrency semaphore
-  - circuit breaker
+  - circuit breaker (3 failures parks it for 60 s)
   - per-session request cap
+  - The adapter can retry 429/5xx with backoff and Retry-After, but the Commander chain uses 0 retries so a slow primary fails over quickly.
 
 ## Data flow for the demo baseline
 

@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
-import type { ScenarioParams } from '../lib/api'
+import { useEffect, useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { apiGet, type ScenarioParams } from '../lib/api'
 import { Icon } from './ui'
 
 export function effectiveCurrent(p: ScenarioParams): { u: number; v: number } {
@@ -100,6 +101,17 @@ export function ParamPanel({
     f(n)
     setDraft(n)
   }
+  // same query key as Satellite Intel, so the cached imagery list is shared
+  const imagery = useQuery({
+    queryKey: ['imagery', draft.region_id],
+    staleTime: Infinity,
+    queryFn: () => apiGet<{ items: { date: string; metadata: { event_title?: string } }[] }>(`/api/v1/imagery?region_id=${draft.region_id}`).then((r) => r.items),
+  })
+  const icDates = useMemo(() => {
+    const m = new Map<string, string>()
+    for (const it of imagery.data ?? []) if (!m.has(it.date)) m.set(it.date, it.metadata.event_title ?? '')
+    return [...m.entries()].sort()
+  }, [imagery.data])
   const eff = effectiveCurrent(draft)
   const sources = [draft.source, ...draft.additional_sources]
   const changed = JSON.stringify(base) !== JSON.stringify(draft)
@@ -153,6 +165,29 @@ export function ParamPanel({
         <div className="eyebrow mt-3">Transport</div>
         <Field label="Horizontal diffusivity" unit="m2/s" min={1} max={1000} step={1} value={draft.diffusion_m2s} onChange={(v) => upd((p) => (p.diffusion_m2s = v))} tip="Eddy diffusivity D. Typical large-lake values 10-100 m2/s at km scales." />
         <Field label="Decay rate" unit="x1e-6 /s" min={0} max={100} step={0.5} scale={1e-6} value={draft.decay_per_s} onChange={(v) => upd((p) => (p.decay_per_s = v))} tip="First-order loss k. 2e-6 /s ~ 5.8-day e-folding time." />
+        <div className="eyebrow mt-3">Initial state</div>
+        <div className="py-1.5">
+          <select
+            id="ic"
+            aria-label="Initial state"
+            data-testid="initial-condition"
+            className="hs-input !w-full !text-left"
+            value={draft.initial_condition_id ?? ''}
+            onChange={(e) => upd((p) => (p.initial_condition_id = e.target.value || null))}
+          >
+            <option value="">Clean lake (C = 0 everywhere)</option>
+            {icDates.map(([d, title]) => (
+              <option key={d} value={`modis-chl-${d}`}>
+                MODIS chl-a 8-day, {d}{title ? ` - ${title}` : ''}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-[10px] leading-snug text-[var(--hs-faint)]">
+            {draft.initial_condition_id
+              ? 'Satellite-derived start: C0 = chl-a / 10 (mg m-3 to RU) on water cells; cloud gaps start at 0. A visual analogue, not a calibrated nutrient field.'
+              : 'Start from zero, so every unit of RU comes from the sources you set.'}
+          </p>
+        </div>
         <div className="py-1.5">
           <label className="mb-1 block text-xs text-[var(--hs-dim)]" htmlFor="dur">
             Duration

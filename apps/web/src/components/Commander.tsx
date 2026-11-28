@@ -100,6 +100,13 @@ export function Commander({ session }: { session: SessionInfo }) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
+  const [busySince, setBusySince] = useState<number | null>(null)
+  const [elapsed, setElapsed] = useState(0)
+  useEffect(() => {
+    if (busySince === null) return
+    const t = setInterval(() => setElapsed(Math.floor((Date.now() - busySince) / 1000)), 250)
+    return () => clearInterval(t)
+  }, [busySince])
   const [listening, setListening] = useState(false)
   const [stream, setStream] = useState<MediaStream | null>(null)
   const [sttConsent, setSttConsent] = useState(() => sessionStorage.getItem('hs.sttConsent') === '1')
@@ -204,6 +211,8 @@ export function Commander({ session }: { session: SessionInfo }) {
     setText('')
     add({ who: 'user', text: m })
     setBusy(true)
+    setElapsed(0)
+    setBusySince(Date.now())
     try {
       const st = useApp.getState()
       const r = await apiPost<{ mode: string; text: string; note: string | null; actions: Action[]; labels: { mode: string } }>('/api/v1/ai/command', {
@@ -221,6 +230,7 @@ export function Commander({ session }: { session: SessionInfo }) {
       add({ who: 'system', text: e instanceof ApiError && e.status === 429 ? `Rate limited, retry in ${e.retryAfter ?? 5}s.` : e instanceof Error ? e.message : 'Command failed.' })
     } finally {
       setBusy(false)
+      setBusySince(null)
     }
   }
 
@@ -281,8 +291,12 @@ export function Commander({ session }: { session: SessionInfo }) {
         <div>
           <div className="eyebrow">AI Commander</div>
           <div className="mt-0.5 flex items-center gap-2 text-xs">
-            <span className={clsx('chip', live ? 'badge-measured' : 'badge-cached')} data-testid="ai-mode">
-              {live ? `Live LLM: ${caps.data?.ai.model}` : 'Deterministic parser (no LLM)'}
+            <span
+              className={clsx('chip', live ? 'badge-measured' : 'badge-cached')}
+              data-testid="ai-mode"
+              title={live ? `Chain: primary (${caps.data?.ai.primary?.configured ? caps.data?.ai.primary?.requested_model : 'not configured'}) -> fallback (${caps.data?.ai.fallback_model?.configured ? caps.data?.ai.fallback_model?.requested_model : 'not configured'}) -> rule parser. Each reply names the model id the provider actually reported.` : undefined}
+            >
+              {live ? `LLM chain: primary${caps.data?.ai.fallback_model?.configured ? ' + fallback' : ''} + rules` : 'Rule parser (no LLM configured)'}
             </span>
             <span className="text-[var(--hs-faint)]">tools validated server-side</span>
           </div>
@@ -340,7 +354,20 @@ export function Commander({ session }: { session: SessionInfo }) {
             )}
           </div>
         ))}
-        {busy && <div className="text-xs text-[var(--hs-dim)]">Planning...</div>}
+        {busy && (
+          <div className="flex items-center gap-2 text-xs text-[var(--hs-dim)]" data-testid="ai-pending" role="status">
+            <span className="h-2 w-2 animate-pulse rounded-full bg-cyan-300" />
+            {live ? (
+              <span>
+                Waiting for the model... <span className="num">{elapsed}s</span>
+                {elapsed >= (caps.data?.ai.primary?.timeout_s ?? 12) && caps.data?.ai.fallback_model?.configured ? ' - primary slow, trying fallback model' : ''}
+                <span className="text-[var(--hs-faint)]"> (rule parser takes over if no model answers)</span>
+              </span>
+            ) : (
+              <span>Parsing with rules... <span className="num">{elapsed}s</span></span>
+            )}
+          </div>
+        )}
         {watchJob && !job.done && <div className="text-xs text-cyan-200">Job running: {job.last?.stage ?? 'queued'} {Math.round((job.last?.progress ?? 0) * 100)}%</div>}
       </div>
 

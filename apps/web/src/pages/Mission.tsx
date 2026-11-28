@@ -157,6 +157,33 @@ export default function Mission() {
       ]
     : []
 
+  const sourceCard = source && region.data ? (
+          <Panel className="p-3" role="dialog" aria-label={`Source ${source.name}`}>
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="eyebrow">Pollution source (scenario input)</div>
+                <h3 className="font-[family-name:var(--font-display)] font-semibold">{source.name}</h3>
+              </div>
+              <button className="btn !p-1.5" onClick={() => setSource(null)} aria-label="Close source card">
+                <Icon name="close" />
+              </button>
+            </div>
+            <dl className="mt-2 grid grid-cols-2 gap-1 text-xs">
+              <dt className="text-[var(--hs-dim)]">Type</dt>
+              <dd>{source.kind.replace('_', ' ')}</dd>
+              <dt className="text-[var(--hs-dim)]">Load</dt>
+              <dd className="num">{source.intensity} RU*km2/h</dd>
+              <dt className="text-[var(--hs-dim)]">Footprint</dt>
+              <dd className="num">sigma {source.radius_m / 1000} km</dd>
+              <dt className="text-[var(--hs-dim)]">Location</dt>
+              <dd className="num">
+                {source.lat.toFixed(3)}, {source.lon.toFixed(3)}
+              </dd>
+            </dl>
+            <p className="mt-2 text-[11px] text-[var(--hs-faint)]">{region.data.presets.sources.find((p) => p.id === source.id)?.note} Load is a user assumption in relative units, not a measured tributary load.</p>
+          </Panel>
+  ) : null
+
   if (region.isError || runs.isError) return <div className="p-6"><ErrorNote error={region.error ?? runs.error} onRetry={() => { region.refetch(); runs.refetch() }} /></div>
   if (!region.data || !runId) return <div className="grid h-full place-items-center text-[var(--hs-dim)]">Loading Lake Erie grid and baseline run...</div>
 
@@ -262,32 +289,7 @@ export default function Mission() {
             <StationPanel regionId={region.data.id} station={station} probe={m?.probes[station.external_id]} frameInterval={frameInterval} onClose={() => setStation(null)} />
           </Panel>
         )}
-        {source && (
-          <Panel className="p-3" role="dialog" aria-label={`Source ${source.name}`}>
-            <div className="flex items-start justify-between">
-              <div>
-                <div className="eyebrow">Pollution source (scenario input)</div>
-                <h3 className="font-[family-name:var(--font-display)] font-semibold">{source.name}</h3>
-              </div>
-              <button className="btn !p-1.5" onClick={() => setSource(null)} aria-label="Close source card">
-                <Icon name="close" />
-              </button>
-            </div>
-            <dl className="mt-2 grid grid-cols-2 gap-1 text-xs">
-              <dt className="text-[var(--hs-dim)]">Type</dt>
-              <dd>{source.kind.replace('_', ' ')}</dd>
-              <dt className="text-[var(--hs-dim)]">Load</dt>
-              <dd className="num">{source.intensity} RU*km2/h</dd>
-              <dt className="text-[var(--hs-dim)]">Footprint</dt>
-              <dd className="num">sigma {source.radius_m / 1000} km</dd>
-              <dt className="text-[var(--hs-dim)]">Location</dt>
-              <dd className="num">
-                {source.lat.toFixed(3)}, {source.lon.toFixed(3)}
-              </dd>
-            </dl>
-            <p className="mt-2 text-[11px] text-[var(--hs-faint)]">{region.data.presets.sources.find((p) => p.id === source.id)?.note} Load is a user assumption in relative units, not a measured tributary load.</p>
-          </Panel>
-        )}
+        {source && sourceCard}
       </div>
 
       {/* job progress */}
@@ -302,8 +304,29 @@ export default function Mission() {
         </div>
       )}
 
-      {/* bottom timeline */}
+      {/* bottom timeline (+ mobile sheet: the right column is hidden below md) */}
       <div className="absolute bottom-3 left-3 right-3 z-10">
+        <div className="mb-2 space-y-2 md:hidden">
+          {station && (
+            <Panel className="max-h-[42vh] overflow-y-auto">
+              <StationPanel regionId={region.data.id} station={station} probe={m?.probes[station.external_id]} frameInterval={frameInterval} onClose={() => setStation(null)} />
+            </Panel>
+          )}
+          {sourceCard}
+          {m && !station && !source && (
+            <Panel className="grid grid-cols-3 gap-1 p-2" data-testid="kpis-compact">
+              {kpis.slice(0, 3).map((x) => (
+                <div key={x.label} title={x.tip}>
+                  <div className="truncate text-[9px] leading-tight text-[var(--hs-dim)]">{x.label.replace('Modelled affected', 'Affected').replace('Total mass proxy', 'Mass proxy').replace('Peak concentration', 'Peak')}</div>
+                  <div className="num text-sm leading-tight">
+                    {x.value} <span className="text-[9px] text-[var(--hs-faint)]">{x.unit}</span>
+                  </div>
+                  <div className="text-[9px] uppercase tracking-wide text-[var(--hs-faint)]">{x.kind} - T+{hour.toFixed(0)}h</div>
+                </div>
+              ))}
+            </Panel>
+          )}
+        </div>
         <Panel className="flex flex-col lg:flex-row lg:items-stretch">
           <div className="min-w-0 flex-1">
             <Timeline duration={duration} frameInterval={frameInterval} buffered={frames.buffered} frameCount={run.data?.frame_count ?? 0} />

@@ -23,7 +23,7 @@ Legend: **Done** means implemented and exercised by tests or screenshots. **Stub
 | Opening fly-to (globe, 4.2 s, skippable, remembered per session, reduced-motion aware) | Done | MapLibre globe; static Blue Marble poster without WebGL. Mid-flight frames look soft because the bundled raster tiles stop at z4 (see screenshot 02) |
 | Satellite Intel split viewer (true colour vs chl-a, opacity, zoom/pan, evidence drawer) | Done | 5 historical dates; RGB labelled "visual reference" only |
 | Station photos with licences | Done | 11 Commons photos, credited in the UI; labelled "representative, not necessarily this station" |
-| LLM tools (OpenAI-compatible, validated whitelist, confirmation for writes) | Done | One live smoke call during development (about 2.1k tokens) produced valid `compare_interventions` + `set_map_view`. Tests use a mock transport; no network |
+| LLM tools (OpenAI-compatible, validated whitelist, confirmation for writes) | Done | Chain: primary, then fallback once, then rules. Each reply names who answered and the model id the provider reported. Tests use a mock transport with no network (primary timeout leads to the fallback; fallback 402 leads to the rules with a note; primary OK leaves the fallback untouched). A live smoke call during the first build produced valid `compare_interventions` + `set_map_view`. See "Not done / not verified" for the fallback key |
 | Deterministic parser fallback (labelled) | Done | `test_deterministic_parser_presets`, E2E `commander` |
 | TTS (browser speechSynthesis, opt-in, stop, mute, captions) / STT (Web Speech, consent first) | Done (browser-dependent) | Not testable headless; text input always works |
 
@@ -33,14 +33,14 @@ Legend: **Done** means implemented and exercised by tests or screenshots. **Stub
 |---|---|---|
 | Reports / scenario manifest (JSON, CSV, MD with sha256, seed, parameters, versions, limitations) | Done | E2E download check |
 | Optimised GPU particles | Done | WebGL2 custom layer, 3,500 points, seeded, driven by the run's effective current |
-| Real raster initial condition | Partial | The API accepts `initial_condition_id = modis-chl-<date>` (chl/10, labelled). **There is no UI control for it**; the default demo starts from zero |
+| Real raster initial condition | Done | Scenario parameters, **Initial state**: "Clean lake" or a MODIS chl-a 8-day grid for one of the 5 cached dates (C0 = chl/10, explained under the control). Unknown dates are rejected with 422 at creation. Covered by `test_modis_initial_condition_seeds_the_field_and_unknown_dates_are_rejected`. The default demo still starts from zero |
 | Historical wind/current forcing | Not done | NDBC 45005 data are displayed in Field Ops but are not used as model forcing; the model uses uniform user-set wind and current |
 
 ## Stubbed or labelled on purpose
 
 - **Cost estimates:** not modelled. The Intervention Studio says so; there is no cost input.
 - **Camera feeds:** none. Field Ops shows "Not implemented: no camera feeds" instead of a fake feed.
-- **pH:** not in the GLERL datashare, so it is shown as "unavailable".
+- **pH:** not in the GLERL datashare, so it is shown as "unavailable" with that reason on the row. Other missing readings say "no record at this station".
 - **Data-source registration (admin):** stores metadata only. The server never fetches the URL (an SSRF guard), so there is no import pipeline.
 - **"Live source" data mode:** never used. All observations are cached snapshots and are labelled as such.
 
@@ -50,10 +50,11 @@ Legend: **Done** means implemented and exercised by tests or screenshots. **Stub
 - **Redis / separate worker:** not implemented. The in-process bounded executor is a documented single-instance limitation: running jobs are lost on restart and marked failed on the next start.
 - **PostGIS:** not used. Geometry is GeoJSON in a JSON column and spatial work happens in the application layer.
 - **TypeScript client types from OpenAPI:** not generated. `packages/contracts/openapi.json` exists, and the web app uses hand-written types in `src/lib/api.ts`.
+- **Fallback model actually answering:** not verified. The coordinator measured that the configured fallback key returns HTTP 402 (no credit) for every model, so in practice the chain currently goes primary, then the rule parser, and the fallback attempt shows as `fallback: ai_payment_required`. No document claims the fallback model answered.
 - **pip-audit:** not run because it is not installed. `pnpm audit` reports no known vulnerabilities.
 - **Lighthouse / FPS:** not measured. The only measurement is that a cold reload of `/mission` shows the baseline KPIs in about 1.7 s (Playwright, local, headless).
 - **Accessibility:** no full audit. Keyboard shortcuts, ARIA labels and focus rings exist; native `confirm()` is used for Reset demo.
-- **Real-device check:** mobile was only checked headlessly at 390 px. KPI cards are hidden on mobile Mission Control; the timeline and map remain.
+- **Real-device check:** mobile was only checked headlessly at 390 px. Below the md breakpoint, Mission Control shows compact KPIs (area, mass proxy and peak, each with its data kind) and a bottom sheet for station and source cards above the timeline.
 
 ## Deviations from the spec
 
@@ -66,12 +67,12 @@ Legend: **Done** means implemented and exercised by tests or screenshots. **Stub
 ## Verification commands (last run)
 
 ```bash
-cd services/api && .venv/bin/python -m pytest        # 54 passed
+cd services/api && .venv/bin/python -m pytest        # 59 passed
 cd apps/web && npx tsc -b --noEmit                   # exit 0
 cd apps/web && npx eslint src                        # 0 problems
 cd apps/web && npx vitest run                        # 9 passed
 cd apps/web && npm run build                         # built
 cd apps/web && npm run check:bundle-secrets          # OK
-cd apps/web && PW_CHANNEL=chrome npx playwright test # 4 passed (with ./scripts/dev.sh running)
+cd apps/web && PW_CHANNEL=chrome npx playwright test # 6 passed (with ./scripts/dev.sh running)
 cd apps/web && pnpm audit                            # no known vulnerabilities
 ```

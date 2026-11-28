@@ -180,3 +180,100 @@ def test_unconfigured_live_mode_reports_disabled(app):
 
     cap = TestClient(app).get("/api/v1/capabilities").json()
     assert cap["ai"]["live_available"] is False
+
+
+# ---- provider chain: primary (short timeout, no retries) -> fallback once -> rule parser ----
+
+def _chain_settings():
+    return Settings(ai_mode="live", ai_base_url="https://primary.example.test/v1", ai_api_key="sk-primary-not-real",
+                    ai_model="requested-primary", ai_fallback_base_url="https://fallback.example.test/v1",
+                    ai_fallback_api_key="sk-fallback-not-real", ai_fallback_model="requested-fallback",
+                    ai_primary_timeout_seconds=1, ai_fallback_timeout_seconds=1)
+
+
+def _ok(model_reported: str):
+    return httpx.Response(200, json={"model": model_reported, "choices": [{"message": {"content": "", "tool_calls": [
+        {"function": {"name": "set_map_view", "arguments": "{\"region\":\"western_basin\"}"}}]}}]})
+
+
+def test_chain_primary_timeout_then_fallback_answers_and_reports_its_model(analyst):
+    from app.providers.ai import build_provider
+    hits = {"primary": 0, "fallback": 0}
+
+    def handler(req: httpx.Request):
+        if req.url.host == "primary.example.test":
+            hits["primary"] += 1
+            raise httpx.ReadTimeout("slow", request=req)
+        hits["fallback"] += 1
+        assert req.headers["authorization"] == "Bearer sk-fallback-not-real"
+        return _ok("model-id-reported-by-server")
+
+    chain = build_provider(_chain_settings(), transport=httpx.MockTransport(handler), sleep=lambda s: None)
+    set_provider(chain)
+    try:
+        body = analyst.post("/api/v1/ai/command", json={"message": "anything", "context": ctx(analyst)}).json()
+    finally:
+        set_provider(None)
+    assert hits == {"primary": 1, "fallback": 1}  # no retries on the primary
+    assert body["mode"] == "live"
+    assert body["answered_by"]["by"] == "fallback"
+    # the model id shown is the one the server reported, not the one requested
+    assert body["answered_by"]["model"] == "model-id-reported-by-server"
+    assert "model-id-reported-by-server" in body["labels"]["mode"] and "Fallback model" in body["labels"]["mode"]
+    assert "ai_timeout" in body["note"]
+    assert body["actions"][0]["tool"] == "set_map_view"
+
+
+def test_chain_primary_answers_without_touching_fallback(analyst):
+    from app.providers.ai import build_provider
+    hits = {"fallback": 0}
+
+    def handler(req: httpx.Request):
+        if req.url.host == "fallback.example.test":
+            hits["fallback"] += 1
+        return _ok("primary-served-model")
+
+    set_provider(build_provider(_chain_settings(), transport=httpx.MockTransport(handler)))
+    try:
+        body = analyst.post("/api/v1/ai/command", json={"message": "x", "context": ctx(analyst)}).json()
+    finally:
+        set_provider(None)
+    assert body["answered_by"]["by"] == "primary" and body["answered_by"]["model"] == "primary-served-model"
+    assert hits["fallback"] == 0 and body["note"] is None
+
+
+def test_chain_fallback_402_goes_to_rules_with_note_and_is_skipped_afterwards(analyst):
+    from app.providers.ai import build_provider
+    hits = {"primary": 0, "fallback": 0}
+
+    def handler(req: httpx.Request):
+        if req.url.host == "primary.example.test":
+            hits["primary"] += 1
+            return httpx.Response(503)
+        hits["fallback"] += 1
+        return httpx.Response(402, json={"error": "insufficient credit"})
+
+    set_provider(build_provider(_chain_settings(), transport=httpx.MockTransport(handler), sleep=lambda s: None))
+    try:
+        first = analyst.post("/api/v1/ai/command", json={"message": "Show the western basin",
+                                                         "context": ctx(analyst)}).json()
+        second = analyst.post("/api/v1/ai/command", json={"message": "Show the western basin",
+                                                          "context": ctx(analyst)}).json()
+    finally:
+        set_provider(None)
+    for body in (first, second):
+        assert body["mode"] == "deterministic" and body["answered_by"]["by"] == "rules"
+        assert body["actions"][0]["tool"] == "set_map_view"
+        assert "rule parser" in body["note"]
+    assert "fallback: ai_payment_required" in first["note"]
+    assert "primary: ai_upstream_error" in first["note"]
+    # 402 is cached: the fallback is not called again during the cool-down
+    assert hits["fallback"] == 1 and "fallback: ai_circuit_open" in second["note"]
+
+
+def test_capabilities_list_fallback_configuration(app):
+    from fastapi.testclient import TestClient
+    cap = TestClient(app).get("/api/v1/capabilities").json()["ai"]
+    assert cap["fallback_model"]["configured"] is False and cap["primary"]["configured"] is False
+    assert cap["chain"][-1] == "rules"
+    assert "key" not in json.dumps(cap).lower()

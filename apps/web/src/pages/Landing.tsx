@@ -134,7 +134,7 @@ export default function Landing() {
           )}
         </div>
       )}
-      <button className="btn absolute right-4 top-4 !py-1 text-xs" onClick={finish} disabled={!session.data} data-testid="skip" aria-label="Skip intro">
+      <button className="btn absolute right-4 top-4 !py-1 text-xs" onClick={finish} disabled={!session.data} data-testid="skip" aria-label="Skip intro" title={session.data ? "Go straight to Mission Control" : "Choose a sample role first"}>
         Skip intro
       </button>
     </div>

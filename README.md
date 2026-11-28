@@ -26,7 +26,15 @@ Then open http://localhost:5173 and click one of the **sample role** buttons (An
 - API: 8101
 - API docs: http://localhost:5173/api/docs
 
-To enable the live LLM, set `AI_MODE=live`, `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL` in `.env`. The key stays on the server.
+To enable the live LLM, set `AI_MODE=live`, `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL` in `.env`. Optionally also set a fallback provider with `AI_FALLBACK_BASE_URL`, `AI_FALLBACK_API_KEY` and `AI_FALLBACK_MODEL`. Keys stay on the server.
+
+**AI Commander chain**
+
+1. The primary model is called with a short timeout (`AI_PRIMARY_TIMEOUT_SECONDS`, default 12 s) and no retries.
+2. On timeout, connection error, 429, 402 or 5xx, the fallback model is tried once.
+3. Otherwise the deterministic rule parser answers.
+
+Every reply says which one answered. For a model it shows the model id **reported in the provider's response**, not the id that was requested, because a gateway may route a requested id to a different model. A 402 (no credit) fails fast and parks that provider for 10 minutes. `GET /api/v1/capabilities` lists whether the primary and the fallback are configured. While a request is pending, the drawer shows elapsed seconds.
 
 ### Docker Compose (production-like)
 
@@ -151,8 +159,8 @@ All data are **cached snapshots** and the UI says so. Nothing is presented as li
 
 | Missing | Behaviour |
 |---|---|
-| AI key or provider | Labelled deterministic English parser, with the same validated tools |
-| Provider errors | 2 retries with backoff, then the circuit breaker opens and the parser is used |
+| AI key or provider | Labelled deterministic English rule parser, with the same validated tools |
+| Provider errors | Primary (short timeout, no retry), then the fallback once, then the rule parser; 402 is cached for 10 min, and repeated failures open a per-provider circuit breaker |
 | WebGL | 2-D canvas map and a static Blue Marble poster on the landing page |
 | SSE | Polling of `events.json` |
 | Microphone or Web Speech API | Text input. STT needs explicit consent; TTS is opt-in and mutable |
@@ -162,11 +170,11 @@ All data are **cached snapshots** and the UI says so. Nothing is presented as li
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend: solver acceptance, API contracts, auth, IDOR, CSRF, idempotency, SSE resume, AI provider failures | `cd services/api && .venv/bin/python -m pytest` | 54 passed |
+| Backend: solver acceptance, API contracts, auth, IDOR, CSRF, idempotency, SSE resume, AI provider failures | `cd services/api && .venv/bin/python -m pytest` | 59 passed |
 | Frontend unit (Vitest + Testing Library) | `cd apps/web && pnpm test` | 9 passed |
 | Typecheck / lint / build | `pnpm typecheck`, `pnpm lint`, `pnpm build` | clean / 0 problems / built |
 | Secrets not in bundle | `pnpm check:bundle-secrets` | OK |
-| E2E (Playwright: demo path, AI Commander, roles + reset) | `cd apps/web && PW_CHANNEL=chrome npx playwright test` | 4 passed |
+| E2E (Playwright: demo path, AI Commander, roles + reset, MODIS initial state, mobile) | `cd apps/web && PW_CHANNEL=chrome npx playwright test` | 6 passed |
 | Dependency audit | `pnpm audit` | no known vulnerabilities (pip-audit not installed, not run) |
 
 Screenshots (1440x900, 1920x1080 and 390x844) are in `docs/screenshots/`. Regenerate them with `cd apps/web && PW_CHANNEL=chrome node scripts/screenshots.mjs`.
