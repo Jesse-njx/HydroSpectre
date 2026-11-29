@@ -29,6 +29,47 @@ export function Badge({ kind, children, title }: { kind: DataKind; children?: Re
   )
 }
 
+/**
+ * Provenance badge with its long explanation in a popover (hover or keyboard focus). The short signal
+ * (Measured / Derived / Simulated ...) stays visible; the "how it is computed" text no longer fills the card.
+ */
+export function ProvBadge({ kind, how, children, testId }: { kind: DataKind; how: ReactNode; children?: ReactNode; testId?: string }) {
+  return (
+    <span className="hs-prov" data-testid={testId}>
+      <button
+        type="button"
+        className={clsx('chip cursor-help', KIND_CLASS[kind])}
+        aria-label={`${typeof children === 'string' ? children : KIND_LABEL[kind]}: how this is computed`}
+        onClick={(e) => (e.preventDefault(), e.stopPropagation())}
+      >
+        {children ?? KIND_LABEL[kind]}
+        <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" className="opacity-70">
+          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
+          <path d="M12 11v6M12 7.5v.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      </button>
+      <span className="hs-prov-pop" role="tooltip">
+        {how}
+      </span>
+    </span>
+  )
+}
+
+/** "About this data": the full provenance / limitations text for a view, collapsed by default. */
+export function AboutData({ children, className, label = 'About this data' }: { children: ReactNode; className?: string; label?: string }) {
+  return (
+    <details className={clsx('group text-[11px] text-[var(--hs-faint)]', className)} data-testid="about-data">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 hover:text-white [&::-webkit-details-marker]:hidden">
+        <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" className="transition-transform group-open:rotate-90">
+          <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+        </svg>
+        {label}
+      </summary>
+      <div className="mt-1.5 space-y-1.5 leading-relaxed text-[var(--hs-dim)]">{children}</div>
+    </details>
+  )
+}
+
 export function Panel({ className, children, ...rest }: React.ComponentProps<'div'>) {
   return (
     <div className={clsx('glass', className)} {...rest}>

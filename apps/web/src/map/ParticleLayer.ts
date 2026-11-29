@@ -82,6 +82,12 @@ export class ParticleLayer implements CustomLayerInterface {
   showFlow = true
   field: Float32Array | null = null
   playing = false
+  /** Reduced motion: particles stay where they are (still drawn and coloured), no continuous repaint. */
+  frozen = false
+  /** Map off-screen or tab hidden: skip simulation and drawing entirely. */
+  paused = false
+  /** Number of particles drawn (<= allocated); lowered by the quality auto-degrade. */
+  activeCount: number
 
   constructor(private cfg: ParticleConfig) {
     const n = cfg.count ?? 3500
@@ -89,6 +95,7 @@ export class ParticleLayer implements CustomLayerInterface {
     this.py = new Float32Array(n)
     this.age = new Float32Array(n)
     this.verts = new Float32Array(n * 2 * 4)
+    this.activeCount = n
     this.rand = mulberry32(cfg.seed || 1)
     const w: number[] = []
     for (let k = 0; k < cfg.mask.length; k++) if (cfg.mask[k]) w.push(k)
@@ -100,6 +107,17 @@ export class ParticleLayer implements CustomLayerInterface {
     for (let i = 0; i <= cfg.nx; i++) this.mx[i] = mercX(b.lon_min + ((b.lon_max - b.lon_min) * i) / cfg.nx)
     for (let j = 0; j <= cfg.ny; j++) this.my[j] = mercY(b.lat_min + ((b.lat_max - b.lat_min) * j) / cfg.ny)
     for (let p = 0; p < n; p++) this.respawn(p, true)
+  }
+
+  setCount(n: number) {
+    this.activeCount = Math.max(0, Math.min(this.px.length, Math.round(n)))
+    this.map?.triggerRepaint()
+  }
+
+  /** Wake the render loop after a pause / freeze change or a field update while frozen. */
+  wake() {
+    this.last = performance.now()
+    this.map?.triggerRepaint()
   }
 
   setFlow(u: number, v: number) {
@@ -175,14 +193,14 @@ export class ParticleLayer implements CustomLayerInterface {
     const hours = Math.min(dtReal, 0.1) * DRIFT_HOURS_PER_SECOND
     const ci = (this.cfg.u * 3600 * hours) / this.cfg.dx
     const cj = (this.cfg.v * 3600 * hours) / this.cfg.dy
-    const n = this.px.length
+    const n = this.activeCount
     const nx = this.cfg.nx
     const f = this.field
     const tailScale = 0.12 / Math.max(hours, 1e-6)
     for (let p = 0; p < n; p++) {
       // small deterministic jitter approximates the model's diffusion so particles do not move in lockstep
-      const jx = (this.rand() - 0.5) * 0.08
-      const jy = (this.rand() - 0.5) * 0.08
+      const jx = dtReal > 0 ? (this.rand() - 0.5) * 0.08 : 0
+      const jy = dtReal > 0 ? (this.rand() - 0.5) * 0.08 : 0
       let gx = this.px[p] + ci + jx
       let gy = this.py[p] + cj + jy
       if (!this.isWater(gx, gy)) {
@@ -219,11 +237,12 @@ export class ParticleLayer implements CustomLayerInterface {
 
   render(gl: WebGL2RenderingContext | WebGLRenderingContext, options: CustomRenderMethodInput) {
     const g = gl as WebGL2RenderingContext
-    if (!this.prog || !this.visible) return
+    if (!this.prog || !this.visible || this.paused) return
     const now = performance.now()
     const dt = (now - this.last) / 1000
     this.last = now
-    this.step(dt)
+    // frozen: recompute colours/alpha against the current field without moving particles (dt = 0 keeps ages)
+    this.step(this.frozen ? 0 : dt)
     g.useProgram(this.prog)
     // mainMatrix maps 0..1 web-mercator coordinates to clip space (modelViewProjectionMatrix expects world pixels)
     g.uniformMatrix4fv(g.getUniformLocation(this.prog, 'u_matrix'), false, new Float32Array(options.defaultProjectionData.mainMatrix as ArrayLike<number>))
@@ -235,11 +254,11 @@ export class ParticleLayer implements CustomLayerInterface {
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     g.uniform1f(g.getUniformLocation(this.prog, 'u_size'), 3.2 * dpr)
     g.uniform1f(g.getUniformLocation(this.prog, 'u_points'), 0)
-    g.drawArrays(g.LINES, 0, this.px.length * 2)
+    const n = this.activeCount
+    if (!this.frozen) g.drawArrays(g.LINES, 0, n * 2)
     g.uniform1f(g.getUniformLocation(this.prog, 'u_points'), 1)
-    // heads only: every second vertex
-    for (let s = 0; s < 1; s++) g.drawArrays(g.POINTS, 0, this.px.length * 2)
+    g.drawArrays(g.POINTS, 0, n * 2)
     g.bindVertexArray(null)
-    this.map?.triggerRepaint()
+    if (!this.frozen) this.map?.triggerRepaint()
   }
 }

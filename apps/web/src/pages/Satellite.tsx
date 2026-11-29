@@ -4,7 +4,7 @@ import clsx from 'clsx'
 import { apiGet, type DataSourceRef } from '../lib/api'
 import { useRegion } from '../lib/queries'
 import { buildLut, gradientCss } from '../lib/colormap'
-import { Badge, ErrorNote, Icon, Panel, fmt } from '../components/ui'
+import { AboutData, Badge, ErrorNote, Icon, Panel, fmt } from '../components/ui'
 
 interface ImageryItem {
   id: string
@@ -161,17 +161,17 @@ export default function Satellite() {
                 <span>5</span>
                 <span>{CHL_MAX} mg m-3 (log)</span>
               </div>
-              <div className="mt-1 text-[var(--hs-faint)]">Grey/empty = cloud, land or no retrieval. Scroll to zoom, drag to pan, double-click resets.</div>
+              <div className="mt-1 text-[var(--hs-faint)]" title="Scroll to zoom, drag to pan, double-click resets.">Grey/empty = cloud, land or no retrieval</div>
             </div>
           </div>
         </Panel>
       </div>
       {drawer && (
-        <Panel className="w-full shrink-0 overflow-y-auto p-3 text-xs lg:w-[340px]" aria-label="Evidence drawer">
+        <Panel className="w-full shrink-0 overflow-y-auto p-3 text-xs lg:w-[300px]" aria-label="Evidence drawer" data-testid="evidence">
           <div className="flex items-start justify-between">
             <div>
               <div className="eyebrow">Evidence</div>
-              <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold">{tc.metadata.event_title}</h2>
+              <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold leading-tight">{tc.metadata.event_title}</h2>
               <div className="num text-[var(--hs-dim)]">{d}</div>
             </div>
             <button className="btn !p-1.5 lg:hidden" onClick={() => setDrawer(false)} aria-label="Close evidence">
@@ -179,41 +179,68 @@ export default function Satellite() {
             </button>
           </div>
           <p className="mt-2 leading-relaxed text-[var(--hs-dim)]">{tc.metadata.event_summary}</p>
-          <p className="mt-1 text-[10px] text-[var(--hs-faint)]">Event summaries are our own wording based on NOAA/NASA public reporting.</p>
-          {[tc, chl].filter(Boolean).map((it) => (
-            <div key={it!.id} className="mt-3 rounded-lg border border-[var(--hs-line)] bg-black/20 p-2">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="font-semibold">{it!.product === 'modis_aqua_truecolor' ? 'True-colour image' : 'Chlorophyll-a grid'}</span>
-                <Badge kind={it!.product === 'modis_aqua_truecolor' ? 'cached' : 'measured'} title={it!.product === 'modis_aqua_truecolor' ? 'Uncalibrated visual reference' : 'Satellite retrieval (remote-sensing measurement)'}>
-                  {it!.product === 'modis_aqua_truecolor' ? 'Visual reference' : 'Satellite-derived'}
-                </Badge>
+          {chl?.grid && (
+            <div className="mt-3 grid grid-cols-2 gap-2" data-testid="chl-stats">
+              <div className="rounded-lg border border-[var(--hs-line)] bg-black/20 p-2">
+                <div className="text-[10px] text-[var(--hs-dim)]">Median chl-a</div>
+                <div className="num text-[20px] leading-tight text-white">
+                  {fmt(chl.grid.stats?.median, 2)} <span className="text-[10px] text-[var(--hs-faint)]">mg m-3</span>
+                </div>
               </div>
-              <dl className="grid grid-cols-[92px_1fr] gap-x-2 gap-y-0.5">
-                <dt className="text-[var(--hs-faint)]">Sensor</dt>
-                <dd>{String(it!.metadata.sensor ?? 'unknown')}</dd>
-                <dt className="text-[var(--hs-faint)]">Product</dt>
-                <dd>{String(it!.metadata.product ?? it!.product)}</dd>
-                <dt className="text-[var(--hs-faint)]">Captured</dt>
-                <dd className="num">{it!.captured_at.slice(0, 16).replace('T', ' ')} UTC</dd>
-                <dt className="text-[var(--hs-faint)]">Resolution</dt>
-                <dd>{String(it!.metadata.resolution ?? 'unknown')}</dd>
-                <dt className="text-[var(--hs-faint)]">Metric</dt>
-                <dd>{it!.grid ? `chlor_a, ${it!.grid.unit}; median ${fmt(it!.grid.stats?.median, 2)}, max ${fmt(it!.grid.stats?.max, 1)} (${it!.grid.valid_cells} valid px)` : 'RGB reflectance (no physical unit)'}</dd>
-                <dt className="text-[var(--hs-faint)]">Licence</dt>
-                <dd>{it!.source.license}</dd>
-                <dt className="text-[var(--hs-faint)]">Source</dt>
-                <dd className="break-all">
-                  <a className="text-cyan-300 underline" href={String((it!.source as DataSourceRef & { url: string }).url)} target="_blank" rel="noreferrer">
-                    {it!.source.publisher}
-                  </a>
-                </dd>
-                <dt className="text-[var(--hs-faint)]">Retrieved</dt>
-                <dd className="num">{it!.source.retrieved_at?.slice(0, 10)} (cached snapshot)</dd>
-              </dl>
-              {it!.limitations && <p className="mt-1 text-[10px] text-amber-200/80">Limitations: {it!.limitations}</p>}
-              {it!.product === 'modis_aqua_truecolor' && <p className="mt-1 text-[10px] text-amber-200/80">Limitations: colour is not a chlorophyll measurement; no RGB thresholds are used anywhere in HydroSpectre.</p>}
+              <div className="rounded-lg border border-[var(--hs-line)] bg-black/20 p-2">
+                <div className="text-[10px] text-[var(--hs-dim)]">Max chl-a</div>
+                <div className="num text-[20px] leading-tight text-white">
+                  {fmt(chl.grid.stats?.max, 1)} <span className="text-[10px] text-[var(--hs-faint)]">mg m-3</span>
+                </div>
+              </div>
             </div>
-          ))}
+          )}
+          <dl className="mt-3 divide-y divide-[var(--hs-line)] rounded-lg border border-[var(--hs-line)] bg-black/20" data-testid="evidence-meta">
+            {[tc, chl].filter(Boolean).map((it) => {
+              const isTc = it!.product === 'modis_aqua_truecolor'
+              return (
+                <div key={it!.id} className="px-2 py-1.5">
+                  <div className="mb-0.5 flex items-center justify-between gap-2">
+                    <dt className="font-semibold">{isTc ? 'True-colour image' : 'Chlorophyll-a grid'}</dt>
+                    <Badge kind={isTc ? 'cached' : 'measured'} title={isTc ? 'Uncalibrated visual reference' : 'Satellite retrieval (remote-sensing measurement)'}>
+                      {isTc ? 'Visual reference' : 'Satellite-derived'}
+                    </Badge>
+                  </div>
+                  <dd className="num text-[11px] text-[var(--hs-dim)]">
+                    {String(it!.metadata.sensor ?? 'unknown')} · {String(it!.metadata.resolution ?? 'unknown')} · {it!.captured_at.slice(0, 16).replace('T', ' ')} UTC
+                    {it!.grid ? ` · ${it!.grid.valid_cells} valid px` : ''}
+                  </dd>
+                </div>
+              )
+            })}
+          </dl>
+          <p className="mt-2 text-[11px] text-[var(--hs-faint)]">Colour is a visual reference, not a chlorophyll measurement.</p>
+          <AboutData className="mt-2">
+            {[tc, chl].filter(Boolean).map((it) => (
+              <div key={it!.id}>
+                <div className="font-semibold text-[var(--hs-dim)]">{it!.product === 'modis_aqua_truecolor' ? 'True-colour image' : 'Chlorophyll-a grid'}</div>
+                <dl className="mt-0.5 grid grid-cols-[76px_1fr] gap-x-2 gap-y-0.5 text-[10px]">
+                  <dt className="text-[var(--hs-faint)]">Product</dt>
+                  <dd>{String(it!.metadata.product ?? it!.product)}</dd>
+                  <dt className="text-[var(--hs-faint)]">Metric</dt>
+                  <dd>{it!.grid ? `chlor_a, ${it!.grid.unit}; median ${fmt(it!.grid.stats?.median, 2)}, max ${fmt(it!.grid.stats?.max, 1)} (${it!.grid.valid_cells} valid px)` : 'RGB reflectance (no physical unit)'}</dd>
+                  <dt className="text-[var(--hs-faint)]">Licence</dt>
+                  <dd>{it!.source.license}</dd>
+                  <dt className="text-[var(--hs-faint)]">Source</dt>
+                  <dd className="break-all">
+                    <a className="text-cyan-300 underline" href={String((it!.source as DataSourceRef & { url: string }).url)} target="_blank" rel="noreferrer">
+                      {it!.source.publisher}
+                    </a>
+                  </dd>
+                  <dt className="text-[var(--hs-faint)]">Retrieved</dt>
+                  <dd className="num">{it!.source.retrieved_at?.slice(0, 10)} (cached snapshot)</dd>
+                </dl>
+                {it!.limitations && <p className="mt-1 text-[10px] text-amber-200/80">Limitations: {it!.limitations}</p>}
+              </div>
+            ))}
+            <p className="text-[10px] text-amber-200/80">No RGB thresholds are used anywhere in HydroSpectre.</p>
+            <p className="text-[10px]">Event summaries are our own wording based on NOAA/NASA public reporting.</p>
+          </AboutData>
         </Panel>
       )}
     </div>

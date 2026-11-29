@@ -10,6 +10,8 @@ export type DemoSignal = 'commander-plan' | 'diff-on' | 'brief-ready'
 interface DemoState {
   active: boolean
   minimized: boolean
+  /** "Hide guide": the coach is out of sight but the demo keeps tracking real events. Survives navigation. */
+  hidden: boolean
   step: number
   stepStartedAt: number
   lastEvent: string | null
@@ -18,23 +20,24 @@ interface DemoState {
   stop: () => void
   goto: (step: number, lastEvent?: string | null) => void
   setMinimized: (m: boolean) => void
+  setHidden: (h: boolean) => void
 }
 
 const KEY = 'hs.demo'
 
-function load(): Pick<DemoState, 'active' | 'step' | 'minimized'> {
+function load(): Pick<DemoState, 'active' | 'step' | 'minimized' | 'hidden'> {
   try {
     const v = JSON.parse(sessionStorage.getItem(KEY) ?? 'null')
-    if (v && typeof v.step === 'number') return { active: !!v.active, step: v.step, minimized: !!v.minimized }
+    if (v && typeof v.step === 'number') return { active: !!v.active, step: v.step, minimized: !!v.minimized, hidden: !!v.hidden }
   } catch {
     /* storage unavailable */
   }
-  return { active: false, step: 0, minimized: false }
+  return { active: false, step: 0, minimized: false, hidden: false }
 }
 
-function save(s: Pick<DemoState, 'active' | 'step' | 'minimized'>) {
+function save(s: Pick<DemoState, 'active' | 'step' | 'minimized' | 'hidden'>) {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ active: s.active, step: s.step, minimized: s.minimized }))
+    sessionStorage.setItem(KEY, JSON.stringify({ active: s.active, step: s.step, minimized: s.minimized, hidden: s.hidden }))
   } catch {
     /* storage unavailable */
   }
@@ -46,7 +49,9 @@ export const useDemo = create<DemoState>((set, get) => ({
   lastEvent: null,
   signals: {},
   start: () => {
-    set({ active: true, step: 0, minimized: false, stepStartedAt: Date.now(), lastEvent: null })
+    // phones: the guide starts as a collapsed bottom bar so the first viewport shows the product
+    const phone = typeof window !== 'undefined' && window.innerWidth < 768
+    set({ active: true, step: 0, minimized: phone, hidden: false, stepStartedAt: Date.now(), lastEvent: null })
     save(get())
   },
   stop: () => {
@@ -59,6 +64,10 @@ export const useDemo = create<DemoState>((set, get) => ({
   },
   setMinimized: (minimized) => {
     set({ minimized })
+    save(get())
+  },
+  setHidden: (hidden) => {
+    set({ hidden })
     save(get())
   },
 }))

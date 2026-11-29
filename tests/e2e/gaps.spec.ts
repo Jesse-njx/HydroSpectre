@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test'
 test('MODIS initial state from the parameter panel seeds T+0 of a real run', async ({ page }) => {
   await page.goto('/')
   await page.getByTestId('login-analyst').click()
-  await page.getByTestId('skip').click()
+  await expect(page).toHaveURL(/\/home/)
+  await page.goto('/mission')
   await expect(page.getByTestId('kpis')).toBeVisible()
   const ic = page.getByTestId('initial-condition')
   await expect(ic.locator('option')).toHaveCount(6) // clean lake + 5 cached MODIS dates
@@ -23,7 +24,8 @@ test.describe('mobile', () => {
   test('compact KPIs and the station sheet are available on a phone', async ({ page }) => {
     await page.goto('/')
     await page.getByTestId('login-analyst').click()
-    await page.getByTestId('skip').click()
+    await expect(page).toHaveURL(/\/home/)
+    await page.goto('/mission')
     const compact = page.getByTestId('kpis-compact')
     await expect(compact).toBeVisible()
     await expect(compact).toContainText('km2')

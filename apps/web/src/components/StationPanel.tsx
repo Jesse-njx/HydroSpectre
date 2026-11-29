@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { apiGet, type Observation, type Station } from '../lib/api'
 import { useApp } from '../lib/store'
-import { Badge, Icon, fmt } from './ui'
+import { AboutData, Badge, Icon, fmt } from './ui'
 
 export const METRIC_LABEL: Record<string, string> = {
   water_temperature: 'Water temperature',
@@ -121,7 +121,6 @@ export function StationPanel({ regionId, station, probe, frameInterval = 2, onCl
       </div>
       <div className="min-h-0 space-y-3 overflow-y-auto px-3 pb-3">
         <MediaFigure media={m} className="h-36" />
-        {m && <p className="mt-0.5 text-[10px] italic text-[var(--hs-faint)]">Representative photo of the monitoring programme; not necessarily taken at this station.</p>}
         <div>
           <div className="mb-1 flex items-center justify-between">
             <span className="eyebrow">Latest observations</span>
@@ -144,9 +143,7 @@ export function StationPanel({ regionId, station, probe, frameInterval = 2, onCl
               })}
             </tbody>
           </table>
-          <p className="mt-1 text-[10px] text-[var(--hs-faint)]">
-            Source: {station.source.publisher} ({station.source.license}). Cached snapshot retrieved {station.source.retrieved_at?.slice(0, 10)}.
-          </p>
+
         </div>
         {probe && (
           <div className="rounded-lg border border-amber-300/20 bg-amber-300/5 p-2 text-xs">
@@ -155,9 +152,16 @@ export function StationPanel({ regionId, station, probe, frameInterval = 2, onCl
               <Badge kind="simulated" />
             </div>
             <div className="num mt-1 text-base">{fmt(probeVal, 2)} RU</div>
-            <p className="text-[10px] text-[var(--hs-faint)]">Relative units from the transport proxy. Not comparable to the measured values above.</p>
+            <p className="text-[11px] text-[var(--hs-faint)]">Model units; not comparable to the measurements above.</p>
           </div>
         )}
+        <AboutData>
+          <p>
+            Observations: {station.source.publisher} ({station.source.license}). Cached snapshot retrieved {station.source.retrieved_at?.slice(0, 10)}.
+          </p>
+          {m && <p>The photo is representative of the monitoring programme; it is not necessarily taken at this station.</p>}
+          {probe && <p>The model value is in relative units (RU) from the transport proxy at this station's grid cell, so it cannot be compared with the measured concentrations.</p>}
+        </AboutData>
       </div>
     </div>
   )

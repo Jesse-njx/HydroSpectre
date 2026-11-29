@@ -309,7 +309,7 @@ export function Commander({ session }: { session: SessionInfo }) {
   return (
     <aside
       className={clsx(
-        'fixed bottom-0 right-0 top-12 z-40 w-[420px] max-w-full flex-col border-l border-[var(--hs-line)] bg-[rgba(5,12,24,0.94)] backdrop-blur-xl',
+        'fixed bottom-[var(--hs-coach-bottom,0px)] right-[var(--hs-coach-right,0px)] top-12 z-40 w-[420px] max-w-full flex-col border-l border-[var(--hs-line)] bg-[rgba(5,12,24,0.94)] backdrop-blur-xl',
         // display:none when closed (an off-canvas translated drawer would widen the mobile layout viewport)
         open ? 'flex' : 'hidden',
       )}

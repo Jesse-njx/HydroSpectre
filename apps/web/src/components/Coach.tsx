@@ -1,4 +1,5 @@
-import { useEffect, useMemo, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useLocation, useNavigate } from 'react-router-dom'
 import clsx from 'clsx'
 import type { Comparison, Run } from '../lib/api'
@@ -44,7 +45,7 @@ export const STEPS: Step[] = [
     body: (c) =>
       c.path === '/home' ? (
         <>
-          Every KPI on this console is computed from the database; hover a card to see how. The list on the right is what needs attention, and each row opens its detail page. Click <B>Open Mission Control</B>.
+          Every KPI on this console is computed from the database; the badge on each card shows how. The list on the right is what needs attention, and each row opens its detail page. Click <B>Open Mission Control</B>.
         </>
       ) : (
         <>The demo starts on the operator console.</>
@@ -175,18 +176,32 @@ export const STEPS: Step[] = [
   },
 ]
 
-// mobile first: on a phone the coach sits where it hides the least (top on the map page, bottom elsewhere)
-const PLACE: Record<Step['place'], string> = {
-  home: 'bottom-2 md:bottom-4 md:right-4 md:left-auto',
-  mission: 'top-[52px] md:top-auto md:bottom-[150px] md:left-1/2 md:right-auto md:-translate-x-1/2',
-  studio: 'bottom-2 md:bottom-auto md:top-[64px] md:left-1/2 md:right-auto md:-translate-x-1/2',
-  brief: 'bottom-2 md:bottom-4 md:right-4 md:left-auto',
+function useWide() {
+  const q = '(min-width: 768px)'
+  const [wide, setWide] = useState(() => window.matchMedia?.(q).matches ?? true)
+  useEffect(() => {
+    const m = window.matchMedia?.(q)
+    if (!m) return
+    const h = (e: MediaQueryListEvent) => setWide(e.matches)
+    m.addEventListener('change', h)
+    return () => m.removeEventListener('change', h)
+  }, [])
+  return wide
 }
 
-export function Coach() {
-  const { active, step, minimized, lastEvent, stepStartedAt, signals, goto, stop, start, setMinimized } = useDemo()
+/**
+ * Live demo guide. It is laid out IN FLOW (never floating over the app), so it cannot cover what it explains:
+ * - desktop, expanded: a 300 px column docked on the right of the page content (the content area shrinks);
+ * - collapsed (any width): a slim bar under the content with the step title, Back / Next and Expand;
+ * - phone: the same bar acts as a bottom sheet, collapsed by default.
+ * "Hide guide" removes it until "Guide" is pressed in the header; the demo keeps tracking real events meanwhile.
+ * Shell passes the two slots it renders into.
+ */
+export function Coach({ asideSlot, barSlot }: { asideSlot: HTMLElement | null; barSlot: HTMLElement | null }) {
+  const { active, step, minimized, hidden, lastEvent, stepStartedAt, signals, goto, stop, start, setMinimized, setHidden } = useDemo()
   const loc = useLocation()
   const nav = useNavigate()
+  const wide = useWide()
   const q = useMemo(() => new URLSearchParams(loc.search), [loc.search])
   const playing = useApp((s) => s.playing)
   const commanderOpen = useApp((s) => s.commanderOpen)
@@ -205,7 +220,7 @@ export function Coach() {
     since: (k) => (signals[k] ?? 0) >= stepStartedAt,
   }
 
-  // advance on real events only
+  // advance on real events only (also while the guide is hidden or collapsed)
   const verdict = active && s.done ? s.done(ctx) : false
   useEffect(() => {
     if (!active || verdict === false) return
@@ -216,8 +231,9 @@ export function Coach() {
   }, [active, verdict, step])
 
   // highlight what to click next (the coach never clicks for the user)
+  const highlight = active && !hidden && s.target
   useEffect(() => {
-    if (!active || !s.target) return
+    if (!highlight) return
     const mark = () => {
       document.querySelectorAll('.hs-coach-target').forEach((e) => e.classList.remove('hs-coach-target'))
       document.querySelectorAll(s.target!).forEach((e) => e.classList.add('hs-coach-target'))
@@ -228,82 +244,168 @@ export function Coach() {
       window.clearInterval(t)
       document.querySelectorAll('.hs-coach-target').forEach((e) => e.classList.remove('hs-coach-target'))
     }
-  }, [active, s.target])
+  }, [highlight, s.target])
 
-  if (!active) return null
+  // tell fixed overlays (AI Commander drawer) how much room the docked guide takes, so they sit beside it
+  const docked = active && !hidden && wide && !minimized
+  const barShown = active && !hidden && (!wide || minimized)
+  const barRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const root = document.documentElement
+    root.style.setProperty('--hs-coach-right', docked ? '300px' : '0px')
+    const el = barRef.current
+    if (!barShown || !el) {
+      root.style.setProperty('--hs-coach-bottom', '0px')
+      return
+    }
+    const ro = new ResizeObserver(() => root.style.setProperty('--hs-coach-bottom', `${el.offsetHeight}px`))
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      root.style.setProperty('--hs-coach-bottom', '0px')
+    }
+  }, [docked, barShown, step])
+  useEffect(
+    () => () => {
+      document.documentElement.style.removeProperty('--hs-coach-right')
+      document.documentElement.style.removeProperty('--hs-coach-bottom')
+    },
+    [],
+  )
+
+  if (!active || hidden) return null
   const n = STEPS.length
-  if (minimized)
-    return (
-      <button className="btn fixed bottom-4 left-4 z-50 !py-1.5 text-xs shadow-lg" onClick={() => setMinimized(false)} data-testid="coach-expand">
-        <Icon name="play" size={12} /> Live demo - step {step + 1}/{n}
-      </button>
-    )
   const last = step === n - 1
-  return (
-    <div
-      className={clsx(
-        'glass fixed left-2 right-2 z-50 max-h-[45vh] overflow-y-auto p-3 text-sm shadow-2xl md:max-h-none md:w-[380px]',
-        commanderOpen && (s.place === 'mission' || s.place === 'studio') ? 'top-[52px] md:top-auto md:bottom-[150px] md:left-4 md:right-auto' : PLACE[s.place],
-        'border-cyan-400/40',
+  const action = s.action && s.action.when(ctx) ? s.action : null
+
+  const nextBack = (
+    <span className="flex items-center gap-1">
+      <button className="btn !px-2 !py-0.5 text-[11px]" onClick={() => goto(step - 1)} disabled={step === 0} aria-label="Previous step" data-testid="coach-back">
+        Back
+      </button>
+      {last ? (
+        <button className="btn !px-2 !py-0.5 text-[11px]" onClick={() => (start(), nav('/home'))} data-testid="coach-restart">
+          Restart
+        </button>
+      ) : (
+        <button className="btn !px-2 !py-0.5 text-[11px]" onClick={() => goto(step + 1)} aria-label="Skip to next step" data-testid="coach-skip">
+          Next
+        </button>
       )}
+    </span>
+  )
+
+  if (barShown) {
+    if (!barSlot) return null
+    const expandedSheet = !wide && !minimized
+    return createPortal(
+      <div
+        ref={barRef}
+        className="border-t border-cyan-400/30 bg-[rgba(5,12,24,0.96)] text-sm"
+        role="status"
+        aria-live="polite"
+        aria-label="Live demo guide"
+        data-testid="coach"
+        data-step={s.id}
+        data-mode={expandedSheet ? 'sheet' : 'bar'}
+      >
+        <div className="flex h-11 items-center gap-2 px-3">
+          <span className="num shrink-0 rounded bg-cyan-400/15 px-1.5 py-0.5 text-[11px] text-cyan-200">
+            {step + 1}/{n}
+          </span>
+          <button
+            className="min-w-0 flex-1 truncate text-left text-[13px] font-medium hover:text-cyan-200"
+            onClick={() => setMinimized(!minimized)}
+            aria-expanded={!minimized}
+            title={minimized ? 'Show the step details' : 'Collapse'}
+          >
+            {s.title}
+          </button>
+          {nextBack}
+          <button className="btn !p-1" onClick={() => setMinimized(!minimized)} aria-label={minimized ? 'Expand demo guide' : 'Minimise demo guide'} data-testid={minimized ? 'coach-expand' : 'coach-collapse'}>
+            <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true" style={{ transform: minimized ? 'none' : 'rotate(180deg)' }}>
+              <path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
+          <button className="btn !p-1" onClick={() => setHidden(true)} aria-label="Hide guide" title="Hide guide (bring it back with Guide in the header)" data-testid="coach-close">
+            <Icon name="close" size={12} />
+          </button>
+        </div>
+        {expandedSheet && (
+          <div className="max-h-[34vh] overflow-y-auto px-3 pb-3">
+            <CoachBody s={s} ctx={ctx} lastEvent={lastEvent} action={action} nav={nav} />
+          </div>
+        )}
+      </div>,
+      barSlot,
+    )
+  }
+
+  if (!asideSlot) return null
+  return createPortal(
+    <aside
+      className="flex h-full w-[300px] flex-col border-l border-cyan-400/25 bg-[rgba(5,12,24,0.94)] text-sm"
       role="status"
       aria-live="polite"
       aria-label="Live demo guide"
       data-testid="coach"
       data-step={s.id}
+      data-mode="docked"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--hs-line)] px-3 py-2">
         <div className="eyebrow text-cyan-300">
           Live demo - step {step + 1} of {n}
         </div>
         <div className="flex items-center gap-1">
-          <button className="btn !px-1.5 !py-0.5 text-[11px]" onClick={() => setMinimized(true)} aria-label="Minimise demo guide">
-            _
+          <button className="btn !p-1" onClick={() => setMinimized(true)} aria-label="Minimise demo guide" title="Collapse to a slim bar" data-testid="coach-collapse">
+            <svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
           </button>
-          <button className="btn !p-1" onClick={stop} aria-label="Close demo guide" data-testid="coach-close">
+          <button className="btn !p-1" onClick={() => setHidden(true)} aria-label="Hide guide" title="Hide guide (bring it back with Guide in the header)" data-testid="coach-close">
             <Icon name="close" size={12} />
           </button>
         </div>
       </div>
+      <div className="flex gap-0.5 px-3 pt-2" aria-hidden="true">
+        {STEPS.map((x, i) => (
+          <span key={x.id} className={clsx('h-1 flex-1 rounded-full', i < step ? 'bg-cyan-400/70' : i === step ? 'bg-cyan-300' : 'bg-white/10')} />
+        ))}
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 py-2">
+        <CoachBody s={s} ctx={ctx} lastEvent={lastEvent} action={action} nav={nav} />
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-[var(--hs-line)] px-3 py-2 text-[11px] text-[var(--hs-faint)]">
+        {last ? (
+          <button className="hover:text-white" onClick={stop}>
+            Finish demo
+          </button>
+        ) : (
+          <span>Advances on real app events.</span>
+        )}
+        {nextBack}
+      </div>
+    </aside>,
+    asideSlot,
+  )
+}
+
+function CoachBody({ s, ctx, lastEvent, action, nav }: { s: Step; ctx: Ctx; lastEvent: string | null; action: Step['action'] | null; nav: (to: string) => void }) {
+  return (
+    <>
       {lastEvent && (
-        <p className="mt-1.5 rounded-md bg-emerald-400/10 px-2 py-1 text-[12px] text-emerald-200" data-testid="coach-last-event">
+        <p className="mb-2 rounded-md bg-emerald-400/10 px-2 py-1 text-[12px] text-emerald-200" data-testid="coach-last-event">
           <span className="text-[10px] uppercase tracking-wider text-emerald-300/80">Just happened: </span>
           {lastEvent}
         </p>
       )}
-      <h3 className="mt-2 font-[family-name:var(--font-display)] text-[15px] font-semibold">{s.title}</h3>
+      <h3 className="font-[family-name:var(--font-display)] text-[15px] font-semibold">{s.title}</h3>
       <p className="mt-0.5 text-[13px] leading-snug text-[var(--hs-dim)]">{s.body(ctx)}</p>
-      {s.action && s.action.when(ctx) && (
-        <button className="btn mt-2 !py-1 text-xs" onClick={() => s.action!.run(nav)} data-testid="coach-action">
-          {s.action.label}
+      {action && (
+        <button className="btn mt-2 !py-1 text-xs" onClick={() => action.run(nav)} data-testid="coach-action">
+          {action.label}
         </button>
       )}
-      <div className="mt-2 flex items-center gap-3 border-t border-[var(--hs-line)] pt-2 text-[11px] text-[var(--hs-faint)]">
-        {last ? (
-          <>
-            <button className="hover:text-white" onClick={() => (start(), nav('/home'))} data-testid="coach-restart">
-              Restart demo
-            </button>
-            <button className="hover:text-white" onClick={stop}>
-              Finish
-            </button>
-          </>
-        ) : (
-          <>
-            <span>Advances when the app reports the real event.</span>
-            <span className="ml-auto flex gap-2">
-              {step > 0 && (
-                <button className="hover:text-white" onClick={() => goto(step - 1)}>
-                  Back
-                </button>
-              )}
-              <button className="hover:text-white" onClick={() => goto(step + 1)} data-testid="coach-skip">
-                Skip
-              </button>
-            </span>
-          </>
-        )}
-      </div>
-    </div>
+    </>
   )
 }

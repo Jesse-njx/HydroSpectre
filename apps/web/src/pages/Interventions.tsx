@@ -15,7 +15,7 @@ import { Timeline, usePlayback } from '../components/Timeline'
 import { TimeChart } from '../components/charts'
 import { JobProgress } from '../components/JobProgress'
 import { Legend } from './Mission'
-import { Badge, ErrorNote, Icon, Panel, fmt, pct } from '../components/ui'
+import { AboutData, Badge, ErrorNote, Icon, Panel, fmt, pct } from '../components/ui'
 import { useMedia, MediaCredit, MediaFigure } from '../components/StationPanel'
 
 interface CatalogItem {
@@ -184,7 +184,11 @@ export default function Interventions() {
               </div>
             )
           })}
-          <p className="text-[10px] text-[var(--hs-faint)]">{catalog.data.combination_rule} Fractions are your assumptions, not measured efficiencies. Cost estimates are not modelled.</p>
+          <p className="text-[11px] text-[var(--hs-faint)]">Fractions are your assumptions; costs are not modelled.</p>
+          <AboutData>
+            <p>{catalog.data.combination_rule}</p>
+            <p>Reduction fractions are user assumptions, not measured treatment efficiencies. Cost estimates are not modelled.</p>
+          </AboutData>
         </div>
         <div className="border-t border-[var(--hs-line)] p-3">
           <button className="btn btn-primary w-full justify-center" onClick={run} disabled={!canRun || !chosen.length || running || !baseScenarioId} data-testid="run-comparison">

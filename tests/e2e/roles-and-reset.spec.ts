@@ -3,7 +3,8 @@ import { expect, test } from '@playwright/test'
 test('viewer can watch but cannot run: UI disabled and backend refuses', async ({ page }) => {
   await page.goto('/')
   await page.getByTestId('login-viewer').click()
-  await page.getByTestId('skip').click()
+  await expect(page).toHaveURL(/\/home/)
+  await page.goto('/mission')
   await expect(page.getByTestId('kpis')).toContainText('km2')
   await expect(page.getByTestId('run-sim')).toBeDisabled()
   // bypass the UI: the API itself enforces the role
@@ -18,7 +19,8 @@ test('viewer can watch but cannot run: UI disabled and backend refuses', async (
 test('admin Reset demo restores the precomputed baseline (time to first plume measured)', async ({ page }) => {
   await page.goto('/')
   await page.getByTestId('login-admin').click()
-  await page.getByTestId('skip').click()
+  await expect(page).toHaveURL(/\/home/)
+  await page.goto('/mission')
   await expect(page.getByTestId('kpis')).toBeVisible()
   page.once('dialog', (d) => d.accept())
   await page.getByTestId('reset-demo').click()

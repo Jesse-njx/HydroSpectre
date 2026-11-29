@@ -1,0 +1,18 @@
+{
+  "run_id": "2ab9f62c-9bdc-5fcf-9f1d-74d65ca32fdb",
+  "scenario": "Baseline - western basin spring load",
+  "seed": 42,
+  "model_version": "hs-adr-1.2.0",
+  "input_hash": "c62bd00c9f4cafb3af9651a7a071b523f37c776dd03c4e06aa7ed8dce3918cf6",
+  "frame_hour": 72,
+  "peak_affected_area_km2": 1208,
+  "threshold_ru": 1,
+  "final_mass_proxy": 10077,
+  "bounds": {
+    "lon_min": -83.55,
+    "lat_min": 41.35,
+    "lon_max": -78.85,
+    "lat_max": 42.95
+  },
+  "generated_by": "apps/web/scripts/make-landing-snapshot.mjs"
+}
