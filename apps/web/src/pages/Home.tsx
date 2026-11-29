@@ -101,7 +101,7 @@ export default function Home() {
 
   return (
     <div className="absolute inset-0 overflow-y-auto p-3 sm:p-4" data-testid="home">
-      <div className="mx-auto flex max-w-[1500px] flex-col gap-3">
+      <div className="mx-auto flex max-w-[1500px] flex-col gap-3 lg:min-h-full">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="eyebrow">Operator console - Lake Erie western basin</div>
@@ -128,8 +128,9 @@ export default function Home() {
           ))}
         </div>
 
-        <div className="grid gap-3 lg:grid-cols-[1.7fr_1fr]">
-          <Panel className="relative h-[300px] overflow-hidden !p-0 sm:h-[440px]">
+        {/* on wide screens the map row takes whatever height is left, so the console fills the viewport */}
+        <div className="grid gap-3 lg:min-h-[440px] lg:flex-1 lg:grid-cols-[1.7fr_1fr] lg:grid-rows-[minmax(0,1fr)]">
+          <Panel className="relative h-[300px] overflow-hidden !p-0 sm:h-[440px] lg:h-auto">
             <MapView region={region.data} stations={stations.data} sources={sources} getField={getField} initialView="western_basin" compact onStationClick={onStation} label="Baseline plume at its final frame" />
             <div className="pointer-events-none absolute left-2 top-2 flex flex-wrap items-center gap-2">
               <span className="chip bg-black/60">Baseline at T+{duration}h</span>
@@ -141,47 +142,50 @@ export default function Home() {
             <div className="pointer-events-none absolute right-2 top-2 rounded bg-black/50 px-2 py-0.5 text-[10px] text-[var(--hs-faint)]">Click a station to open it</div>
           </Panel>
 
-          <div className="flex min-w-0 flex-col gap-3">
-            <Panel className="p-3" data-testid="console-wind">
-              <div className="mb-1 flex items-center justify-between">
-                <span className="eyebrow">Wind now, western basin</span>
-              </div>
-              {wind.data ? (
-                <LiveWindReading data={wind.data} />
-              ) : wind.isError ? (
-                <p className="text-[11px] text-amber-200">Live wind unavailable: the API did not answer. Scenarios keep their manual wind.</p>
-              ) : (
-                <p className="text-[11px] text-[var(--hs-dim)]">Fetching live wind via the server...</p>
-              )}
-              <p className="mt-1 text-[10px] text-[var(--hs-faint)]">Apply it to a scenario with Use live wind in Mission Control, then rerun the solver.</p>
-            </Panel>
-
-            <Panel className="flex min-h-0 flex-1 flex-col" data-testid="attention">
-              <div className="flex items-center justify-between border-b border-[var(--hs-line)] px-3 py-2">
-                <span className="eyebrow">Needs attention</span>
-                <span className="num text-[10px] text-[var(--hs-faint)]">{d.attention.length} items - computed {d.generated_at.slice(11, 16)} UTC</span>
-              </div>
-              {d.attention.length === 0 ? (
-                <p className="p-3 text-xs text-[var(--hs-dim)]">Nothing needs attention: no criterion exceedances, failed jobs or uncompared runs.</p>
-              ) : (
-                <ul className="max-h-[360px] divide-y divide-[var(--hs-line)] overflow-y-auto">
-                  {d.attention.map((a) => (
-                    <li key={a.id}>
-                      <Link to={a.link} className="flex gap-2.5 px-3 py-2 hover:bg-white/[0.04]" data-testid={`attention-${a.id}`}>
-                        <span className={clsx('mt-1.5 h-2 w-2 shrink-0 rounded-full', SEV[a.severity])} aria-label={`severity ${a.severity}`} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block text-[13px] leading-snug">{a.title}</span>
-                          <span className="block text-[11px] leading-snug text-[var(--hs-faint)]">{a.detail}</span>
-                        </span>
-                        <span className="shrink-0 self-start">
-                          <Badge kind={a.kind} />
-                        </span>
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Panel>
+          {/* out of flow on wide screens: the row height comes from the viewport, and the list scrolls inside it */}
+          <div className="relative min-w-0">
+            <div className="flex min-h-0 min-w-0 flex-col gap-3 lg:absolute lg:inset-0">
+              <Panel className="p-3" data-testid="console-wind">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="eyebrow">Wind now, western basin</span>
+                </div>
+                {wind.data ? (
+                  <LiveWindReading data={wind.data} />
+                ) : wind.isError ? (
+                  <p className="text-[11px] text-amber-200">Live wind unavailable: the API did not answer. Scenarios keep their manual wind.</p>
+                ) : (
+                  <p className="text-[11px] text-[var(--hs-dim)]">Fetching live wind via the server...</p>
+                )}
+                <p className="mt-1 text-[10px] text-[var(--hs-faint)]">Apply it to a scenario with Use live wind in Mission Control, then rerun the solver.</p>
+              </Panel>
+  
+              <Panel className="flex min-h-0 flex-1 flex-col" data-testid="attention">
+                <div className="flex items-center justify-between border-b border-[var(--hs-line)] px-3 py-2">
+                  <span className="eyebrow">Needs attention</span>
+                  <span className="num text-[10px] text-[var(--hs-faint)]">{d.attention.length} items - computed {d.generated_at.slice(11, 16)} UTC</span>
+                </div>
+                {d.attention.length === 0 ? (
+                  <p className="p-3 text-xs text-[var(--hs-dim)]">Nothing needs attention: no criterion exceedances, failed jobs or uncompared runs.</p>
+                ) : (
+                  <ul className="max-h-[360px] divide-y divide-[var(--hs-line)] overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1">
+                    {d.attention.map((a) => (
+                      <li key={a.id}>
+                        <Link to={a.link} className="flex gap-2.5 px-3 py-2 hover:bg-white/[0.04]" data-testid={`attention-${a.id}`}>
+                          <span className={clsx('mt-1.5 h-2 w-2 shrink-0 rounded-full', SEV[a.severity])} aria-label={`severity ${a.severity}`} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block text-[13px] leading-snug">{a.title}</span>
+                            <span className="block text-[11px] leading-snug text-[var(--hs-faint)]">{a.detail}</span>
+                          </span>
+                          <span className="shrink-0 self-start">
+                            <Badge kind={a.kind} />
+                          </span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+            </div>
           </div>
         </div>
         <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
