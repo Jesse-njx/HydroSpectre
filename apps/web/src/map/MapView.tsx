@@ -8,9 +8,6 @@ import { useApp, type ViewKey } from '../lib/store'
 import { buildStyle } from './style'
 import { ParticleLayer } from './ParticleLayer'
 import { Fallback2D } from './Fallback2D'
-import { ShimmerLayer } from './ShimmerLayer'
-import { flyToScene, lastCamera, orbitAbove, rememberCamera, type Scene } from './flyToScene'
-import { QUALITY, watchQuality } from '../lib/quality'
 
 export function webglAvailable(): boolean {
   try {
@@ -62,13 +59,7 @@ export interface MapViewProps {
   label?: string
   /** Offer the 3-D extruded-column view (driven by the store's view3d flag). */
   allow3d?: boolean
-  /** Fly the camera to this point whenever it changes (e.g. the selected station). */
-  focus?: { lon: number; lat: number; zoom?: number; key: string } | null
-  /** Where the live camera readout sits (it is hidden on compact maps). */
-  readoutClass?: string
 }
-
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
 /** 3-D columns: 2 x 2 blocks of solver cells, at most ~8 updates per second. Lower resolution, never faked. */
 export const BLOCK_3D = 2
@@ -150,12 +141,10 @@ function zoomFor(z: number, width: number, compact?: boolean) {
   return z + Math.max(-2, Math.min(0, Math.log2(width / (compact ? 800 : 1000))))
 }
 
-function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, initialView = 'western_basin', onStationClick, onSourceClick, onMap, syncWith, compact, label, allow3d, focus, readoutClass }: MapViewProps) {
+function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, initialView = 'western_basin', onStationClick, onSourceClick, onMap, syncWith, compact, label, allow3d }: MapViewProps) {
   const el = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MlMap | null>(null)
   const particles = useRef<ParticleLayer | null>(null)
-  const shimmer = useRef<ShimmerLayer | null>(null)
-  const readout = useRef<HTMLDivElement>(null)
   const getFieldRef = useRef(getField)
   const flowRef = useRef(flow)
   flowRef.current = flow
@@ -170,18 +159,13 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
     if (!el.current) return
     const v = region.presets.views[initialView]
     const container = el.current
-    const target: Scene = { center: v.center, zoom: zoomFor(v.zoom, container.clientWidth, compact), pitch: v.pitch, bearing: v.bearing }
-    // A full-size map never cuts in: it takes off from wherever the previous view left the camera
-    // (or from orbit height on the first view) and flies to its own scene. Twin maps stay locked together.
-    const cinematic = !compact && !syncWith
-    const start = cinematic ? (lastCamera() ?? orbitAbove(target)) : target
     const map = new maplibregl.Map({
       container,
       style: buildStyle(region.water_geometry),
-      center: start.center,
-      zoom: start.zoom,
-      pitch: start.pitch,
-      bearing: start.bearing,
+      center: v.center,
+      zoom: zoomFor(v.zoom, container.clientWidth, compact),
+      pitch: v.pitch,
+      bearing: v.bearing,
       maxPitch: 70,
       attributionControl: { compact: true },
       canvasContextAttributes: { antialias: true, preserveDrawingBuffer: false },
@@ -229,14 +213,8 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
           paint: { 'fill-extrusion-color': ['get', 'c'], 'fill-extrusion-height': ['get', 'h'], 'fill-extrusion-base': 0, 'fill-extrusion-opacity': 0.88, 'fill-extrusion-vertical-gradient': true },
         })
       }
-      if (cinematic && !reducedMotion()) {
-        const sh = new ShimmerLayer(canvas, b)
-        shimmer.current = sh
-        map.addLayer(sh, 'erie-glow')
-      }
       setLoaded(true)
       onMap?.(map)
-      if (cinematic) flyToScene(map, target)
       const tick = () => {
         const sample = getFieldRef.current?.() ?? null
         const key = sample ? `${modeRef.current}:${sample.key}` : null
@@ -251,7 +229,6 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
           } else ctx.clearRect(0, 0, canvas.width, canvas.height)
           lastField = modeRef.current === 'conc' ? f : null
           pending3d = true
-          if (shimmer.current) shimmer.current.dirty = true
         }
         if (allow3d) {
           const want = useApp.getState().view3d && useApp.getState().layers.concentration
@@ -275,23 +252,12 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
       }
       raf = requestAnimationFrame(tick)
     })
-    // live instrument readout: the map's true centre, view width, bearing and pitch
-    const writeReadout = () => {
-      if (!readout.current) return
-      const c = map.getCenter()
-      const width = (40075 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** map.getZoom() * (container.clientWidth / 512)
-      readout.current.textContent = `LAT ${Math.abs(c.lat).toFixed(2)}${c.lat >= 0 ? 'N' : 'S'} · LON ${Math.abs(c.lng).toFixed(2)}${c.lng < 0 ? 'W' : 'E'} · VIEW ${width.toFixed(0)}KM · BRG ${(((map.getBearing() % 360) + 360) % 360).toFixed(0).padStart(3, '0')} · PITCH ${map.getPitch().toFixed(0)}`
-    }
-    map.on('move', writeReadout)
-    writeReadout()
     return () => {
       cancelAnimationFrame(raf)
-      if (cinematic) rememberCamera(map)
       ;(map.getSource('field') as CanvasSource | undefined)?.pause?.()
       map.remove()
       mapRef.current = null
       particles.current = null
-      shimmer.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [region.id])
@@ -333,7 +299,6 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
       vis('erie-glow', layers.water)
       vis('erie-coast', layers.water)
       vis('field', layers.concentration && !(allow3d && useApp.getState().view3d))
-      vis('shimmer', layers.concentration && !(allow3d && useApp.getState().view3d))
       if (particles.current) {
         particles.current.showFlow = layers.flow
         particles.current.visible = layers.flow || layers.concentration
@@ -346,39 +311,17 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
     const unsub = useApp.subscribe((s, prev) => {
       if (s.layers !== prev.layers) apply()
       if (allow3d && s.view3d !== prev.view3d) {
-        apply()
         const v = region.presets.views[initialView]
         map.easeTo({ pitch: s.view3d ? 62 : v.pitch, bearing: s.view3d ? -20 : v.bearing, duration: 1200, essential: true })
       }
       if (s.viewRequest && s.viewRequest.nonce !== lastNonce) {
         lastNonce = s.viewRequest.nonce
         const v = region.presets.views[s.viewRequest.view]
-        if (v) flyToScene(map, { center: v.center, zoom: zoomFor(v.zoom, map.getContainer().clientWidth, compact), pitch: v.pitch, bearing: v.bearing })
+        if (v) map.flyTo({ center: v.center, zoom: zoomFor(v.zoom, map.getContainer().clientWidth, compact), pitch: v.pitch, bearing: v.bearing, duration: 2200, essential: true })
       }
     })
     return unsub
   }, [loaded, region, compact, allow3d, initialView])
-
-  // quality governor: fewer particles, no shimmer, then a lower pixel ratio when the frame rate cannot be held
-  useEffect(() => {
-    if (!loaded) return
-    return watchQuality(({ level }) => {
-      const q = QUALITY[level]
-      if (particles.current) particles.current.fraction = q.particles
-      if (shimmer.current) shimmer.current.enabled = q.shimmer
-      const map = mapRef.current
-      if (map && q.pixelRatio && map.getPixelRatio() !== q.pixelRatio) map.setPixelRatio(q.pixelRatio)
-    })
-  }, [loaded])
-
-  // fly to a requested point (a station chosen in Field Ops, for one)
-  const focusKey = focus?.key
-  useEffect(() => {
-    const map = mapRef.current
-    if (!loaded || !map || !focus) return
-    flyToScene(map, { center: [focus.lon, focus.lat], zoom: focus.zoom ?? 10.2, pitch: 52, bearing: map.getBearing() + 24 })
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded, focusKey])
 
   // camera sync between twin maps
   useEffect(() => {
@@ -454,7 +397,6 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
     <div className="relative h-full w-full">
       <div ref={el} className="absolute inset-0" data-testid="map" role="region" aria-label={label ?? 'Lake Erie map'} />
       {!loaded && <div className="absolute inset-0 grid place-items-center text-sm text-[var(--hs-dim)]">Loading offline basemap...</div>}
-      {!compact && <div ref={readout} className={`hs-readout ${readoutClass ?? 'left-1/2 top-2 -translate-x-1/2'}`} data-testid="map-readout" aria-hidden="true" />}
     </div>
   )
 }

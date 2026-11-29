@@ -2,13 +2,12 @@
 
 /* ---- design tokens (8px spacing grid, layered shadows) ---- */
 :root {
-  --hs-bg: #020810;
-  --hs-surface: #04121e;
-  --hs-deep: #06182a;
-  --hs-panel: rgba(6, 30, 52, 0.52);
-  --hs-panel-solid: #071c30;
-  --hs-line: rgba(140, 215, 255, 0.14);
-  --hs-line-strong: rgba(140, 215, 255, 0.28);
+  --hs-bg: #030711;
+  --hs-deep: #081524;
+  --hs-panel: rgba(8, 21, 36, 0.78);
+  --hs-panel-solid: #0a1a2c;
+  --hs-line: rgba(148, 197, 255, 0.14);
+  --hs-line-strong: rgba(148, 197, 255, 0.28);
   --hs-cyan: #22d3ee;
   --hs-cobalt: #3b82f6;
   --hs-amber: #f59e0b;
@@ -25,7 +24,7 @@
   --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
   --font-sans: 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
-  --color-hs-bg: #020810;
+  --color-hs-bg: #030711;
   --color-hs-deep: #081524;
   --color-hs-cyan: #22d3ee;
   --color-hs-cobalt: #3b82f6;
@@ -39,13 +38,9 @@ body,
 #root {
   height: 100%;
 }
-html {
-  /* deep-sea column: lit surface water at the top, the abyss below */
-  background: linear-gradient(180deg, #04121e 0%, #031020 45%, #020810 100%) fixed;
-}
 body {
   margin: 0;
-  background: transparent;
+  background: var(--hs-bg);
   color: var(--hs-text);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
@@ -64,24 +59,17 @@ body {
 
 /* ---- surfaces ---- */
 .glass {
-  /* liquid glass, tuned nautical: translucent deep blue, a light edge along the top, a soft inner glow,
-     and a highlight that follows the pointer (--mx/--my are set by PointerFx) */
-  background:
-    radial-gradient(260px circle at var(--mx, -400px) var(--my, -400px), rgba(125, 225, 255, 0.11), transparent 62%),
-    linear-gradient(180deg, rgba(150, 225, 255, 0.07), rgba(150, 225, 255, 0) 38%),
-    var(--hs-panel);
-  backdrop-filter: blur(18px) saturate(150%);
-  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  background: var(--hs-panel);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
   border: 1px solid var(--hs-line);
-  border-top-color: rgba(190, 240, 255, 0.34);
   border-radius: var(--hs-radius);
-  box-shadow: inset 0 1px 0 rgba(200, 245, 255, 0.1), inset 0 0 28px rgba(34, 211, 238, 0.05), 0 14px 36px rgba(0, 6, 14, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
-  transition: opacity 0.6s ease;
+  box-shadow: var(--hs-shadow);
 }
 .eyebrow {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  letter-spacing: 0.2em;
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--hs-dim);
 }
@@ -301,7 +289,7 @@ input[type='range'].hs-range::-webkit-slider-thumb {
 }
 
 .starfield {
-  background-color: #020810;
+  background-color: #02040b;
   background-image: radial-gradient(1px 1px at 20% 30%, #fff8 50%, transparent 51%), radial-gradient(1px 1px at 70% 80%, #fff6 50%, transparent 51%),
     radial-gradient(1.5px 1.5px at 40% 70%, #fff9 50%, transparent 51%), radial-gradient(1px 1px at 85% 20%, #fff7 50%, transparent 51%),
     radial-gradient(1px 1px at 10% 85%, #fff5 50%, transparent 51%), radial-gradient(1.2px 1.2px at 55% 15%, #fff8 50%, transparent 51%),
@@ -349,155 +337,4 @@ input[type='range'].hs-range::-webkit-slider-thumb {
   color: #cbd5e1;
   border-color: rgba(203, 213, 225, 0.3);
   background: rgba(203, 213, 225, 0.06);
-}
-
-/* ---- Abyssal Observatory: chrome, instrument readouts, cinema, motion ---- */
-.hs-caustics {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.55;
-}
-#root {
-  position: relative;
-  z-index: 1;
-}
-.hs-header {
-  background: linear-gradient(180deg, rgba(6, 30, 52, 0.82), rgba(3, 14, 26, 0.72));
-  backdrop-filter: blur(16px) saturate(150%);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  box-shadow: inset 0 1px 0 rgba(200, 245, 255, 0.08);
-  transition: opacity 0.6s ease;
-}
-.hs-magnetic {
-  transition: translate 0.25s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s, background 0.15s;
-}
-.hs-readout {
-  position: absolute;
-  z-index: 5;
-  pointer-events: none;
-  white-space: nowrap;
-  font: 500 10px var(--font-mono);
-  letter-spacing: 0.2em;
-  color: rgba(165, 230, 250, 0.82);
-  text-shadow: 0 1px 6px #000, 0 0 12px rgba(2, 8, 16, 0.9);
-  padding: 4px 10px;
-  border-top: 1px solid rgba(140, 215, 255, 0.35);
-  border-bottom: 1px solid rgba(140, 215, 255, 0.12);
-  background: linear-gradient(90deg, transparent, rgba(4, 18, 30, 0.55) 12%, rgba(4, 18, 30, 0.55) 88%, transparent);
-  transition: opacity 0.6s ease;
-}
-/* view transitions: every screen fades and rises in */
-.hs-view > * {
-  animation: hs-rise 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-@keyframes hs-rise {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-/* cinematic playback: chrome falls back to 20 %, letterbox bars close in, a large clock counts real model time */
-.hs-letterbox {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 0;
-  z-index: 8;
-  background: #010409;
-  pointer-events: none;
-  transition: height 0.7s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.hs-cinema-clock {
-  position: absolute;
-  left: 50%;
-  bottom: 9vh;
-  z-index: 9;
-  transform: translateX(-50%);
-  text-align: center;
-  font-size: clamp(40px, 7vw, 96px);
-  line-height: 1;
-  letter-spacing: -0.02em;
-  color: #e6faff;
-  text-shadow: 0 0 40px rgba(34, 211, 238, 0.45), 0 2px 12px #000;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.7s ease;
-}
-.hs-cinema-clock span {
-  display: block;
-  margin-top: 10px;
-  font-size: 10px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: rgba(165, 230, 250, 0.75);
-}
-body.hs-cinema .glass,
-body.hs-cinema .hs-header,
-body.hs-cinema .hs-readout {
-  opacity: 0.2;
-}
-body.hs-cinema .hs-letterbox {
-  height: 7vh;
-}
-body.hs-cinema .hs-cinema-clock {
-  opacity: 1;
-}
-body.hs-cinema .gm-pip {
-  opacity: 1;
-}
-:root {
-  --gm-accent: #22d3ee;
-  --gm-line: rgba(140, 215, 255, 0.4);
-  --gm-font: 'JetBrains Mono', ui-monospace, monospace;
-}
-/* satellite swipe: a glowing scanline with live values riding on it */
-.hs-scanline {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -1px;
-  width: 2px;
-  background: linear-gradient(180deg, transparent, #a5f3fc 12%, #fff 50%, #a5f3fc 88%, transparent);
-  box-shadow: 0 0 14px 2px rgba(34, 211, 238, 0.85), 0 0 46px 10px rgba(34, 211, 238, 0.25);
-}
-.hs-scan-read {
-  position: absolute;
-  bottom: 12px;
-  left: 10px;
-  white-space: nowrap;
-  font: 500 10px var(--font-mono);
-  letter-spacing: 0.08em;
-  color: #cffafe;
-  background: rgba(2, 10, 18, 0.78);
-  border: 1px solid rgba(34, 211, 238, 0.45);
-  border-radius: 6px;
-  padding: 4px 8px;
-  pointer-events: none;
-}
-.hs-scan-read.flip {
-  left: auto;
-  right: 10px;
-}
-.hs-hero-kpi {
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: clamp(64px, 13vw, 190px);
-  line-height: 0.86;
-  letter-spacing: -0.045em;
-  color: #f2fbff;
-  text-shadow: 0 0 60px rgba(34, 211, 238, 0.28), 0 4px 30px rgba(0, 0, 0, 0.6);
-  font-variant-numeric: tabular-nums;
-}
-.hs-dusk {
-  /* dusk light over the lake: warm horizon, cold water, dark sky */
-  background: linear-gradient(180deg, rgba(2, 8, 16, 0.72) 0%, rgba(120, 58, 30, 0.2) 22%, rgba(245, 158, 11, 0.07) 34%, transparent 52%), linear-gradient(0deg, rgba(2, 8, 16, 0.9) 0%, rgba(2, 8, 16, 0.25) 40%, transparent 62%);
-  pointer-events: none;
 }

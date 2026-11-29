@@ -1,9 +1,8 @@
-import { MapView } from '../map/MapView'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import clsx from 'clsx'
-import { apiGet, type Observation, type Station } from '../lib/api'
+import { apiGet, type Observation, type Region, type Station } from '../lib/api'
 import { useRegion, useStations } from '../lib/queries'
 import { Badge, ErrorNote, Panel, fmt } from '../components/ui'
 import { METRIC_LABEL, MediaCredit, MediaFigure, StationPanel, useMedia } from '../components/StationPanel'
@@ -56,6 +55,34 @@ function ObsChart({ obs, unit }: { obs: Observation[]; unit: string }) {
           {new Date(x).toISOString().slice(0, 10)}
         </text>
       ))}
+    </svg>
+  )
+}
+
+function Locator({ region, stations, selected, onPick }: { region: Region; stations: Station[]; selected: Station | null; onPick: (s: Station) => void }) {
+  const b = { x0: -83.6, x1: -82.2, y0: 41.35, y1: 42.15 }
+  const k = Math.cos((41.8 * Math.PI) / 180)
+  const W = 300
+  const H = (W * (b.y1 - b.y0)) / ((b.x1 - b.x0) * k)
+  const P = (lon: number, lat: number) => [((lon - b.x0) / (b.x1 - b.x0)) * W, ((b.y1 - lat) / (b.y1 - b.y0)) * H]
+  const g = region.water_geometry
+  const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : []
+  const d = polys.flatMap((poly) => poly.map((ring) => 'M' + ring.map(([x, y]) => P(x, y).map((v) => v.toFixed(1)).join(',')).join('L') + 'Z')).join('')
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full rounded-lg bg-[#0a1424]" role="img" aria-label="Western basin locator map">
+      <path d={d} fill="#0a2a4a" stroke="#5eead4" strokeWidth="0.8" fillRule="evenodd" />
+      {stations.map((s) => {
+        const [x, y] = P(s.lon, s.lat)
+        if (x < 0 || x > W || y < 0 || y > H) return null
+        return (
+          <g key={s.id} className="cursor-pointer" onClick={() => onPick(s)}>
+            <circle cx={x} cy={y} r={selected?.id === s.id ? 6 : 4} fill={s.kind === 'buoy' ? '#a78bfa' : '#22d3ee'} stroke="#fff" strokeWidth={selected?.id === s.id ? 1.5 : 0} />
+            <text x={x + 6} y={y + 3} fontSize="8" fill="#cffafe" fontFamily="JetBrains Mono">
+              {s.external_id}
+            </text>
+          </g>
+        )
+      })}
     </svg>
   )
 }
@@ -174,18 +201,7 @@ export default function Field() {
         <div className="space-y-2">
           <Panel className="p-3">
             <div className="eyebrow mb-2">Locator</div>
-            {/* choosing a station flies the camera along the shoreline to it */}
-            <div className="relative h-[230px] overflow-hidden rounded-lg">
-              <MapView
-                region={region.data}
-                stations={stations.data}
-                initialView="western_basin"
-                onStationClick={setSel}
-                focus={station ? { lon: station.lon, lat: station.lat, zoom: 9.6, key: station.id } : null}
-                readoutClass="left-1/2 bottom-1 -translate-x-1/2 !text-[8px] !tracking-[0.12em]"
-                label="Western basin locator map; the camera flies to the selected station"
-              />
-            </div>
+            <Locator region={region.data} stations={stations.data} selected={station} onPick={setSel} />
           </Panel>
           {station && (
             <Panel>

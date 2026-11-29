@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { apiPost, setCsrf } from '../lib/api'
@@ -39,7 +39,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const caps = useCapabilities()
   const qc = useQueryClient()
   const nav = useNavigate()
-  const loc = useLocation()
   const ping = useApiReachable()
   const apiUp = !ping.isError
   const setCommanderOpen = useApp((s) => s.setCommanderOpen)
@@ -97,7 +96,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const ai = caps.data?.ai
   return (
     <div className="flex h-full flex-col">
-      <header className="hs-header hs-chrome z-30 flex h-12 shrink-0 items-center gap-1.5 sm:gap-3 border-b border-[var(--hs-line)] px-3">
+      <header className="z-30 flex h-12 shrink-0 items-center gap-1.5 sm:gap-3 border-b border-[var(--hs-line)] bg-[rgba(3,7,17,0.85)] px-3 backdrop-blur">
         <NavLink to="/home" className="flex items-center gap-2" aria-label="HydroSpectre home">
           <Logo size={24} />
           <span className="hidden font-[family-name:var(--font-display)] text-[15px] font-semibold tracking-wide sm:inline">HydroSpectre</span>
@@ -109,7 +108,7 @@ export function Shell({ children }: { children: ReactNode }) {
               to={n.to}
               aria-label={n.label}
               className={({ isActive }) =>
-                clsx('hs-magnetic whitespace-nowrap rounded-md px-1.5 py-1 text-[12px] sm:px-2.5 sm:text-[13px]', isActive ? 'bg-cyan-400/15 text-cyan-200' : 'text-[var(--hs-dim)] hover:text-white')
+                clsx('whitespace-nowrap rounded-md px-1.5 py-1 text-[12px] sm:px-2.5 sm:text-[13px]', isActive ? 'bg-cyan-400/15 text-cyan-200' : 'text-[var(--hs-dim)] hover:text-white')
               }
             >
               <span className="hidden xl:inline">{n.label}</span>
@@ -156,7 +155,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      <main className="hs-view relative min-h-0 flex-1" key={loc.pathname}>{children}</main>
+      <main className="relative min-h-0 flex-1">{children}</main>
       <Commander session={me} />
       <Coach />
     </div>

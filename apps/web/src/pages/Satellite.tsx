@@ -5,7 +5,6 @@ import { apiGet, type DataSourceRef } from '../lib/api'
 import { useRegion } from '../lib/queries'
 import { buildLut, gradientCss } from '../lib/colormap'
 import { Badge, ErrorNote, Icon, Panel, fmt } from '../components/ui'
-import { useGestureMode } from '../lib/useGestureMode'
 
 interface ImageryItem {
   id: string
@@ -80,37 +79,9 @@ export default function Satellite() {
   const [drawer, setDrawer] = useState(true)
   const frame = useRef<HTMLDivElement>(null)
   const drag = useRef<{ kind: 'split' | 'pan'; x: number; y: number; px: number; py: number } | null>(null)
-  const img = useRef<HTMLDivElement>(null)
-  // divider inertia: it keeps gliding for a moment after release, with the velocity it was thrown at
-  const glide = useRef({ v: 0, lastX: 0, lastT: 0, raf: 0 })
-  useEffect(() => () => cancelAnimationFrame(glide.current.raf), [])
-  const gesture = useGestureMode(
-    [['Open palm', 'move to pan the image'], ['Pinch + move', 'drag the before/after divider'], ['Two hands', 'spread or close to zoom']],
-    (f) => {
-      if (f.lost || !f.hands.length || f.reacquired) return
-      if (f.hands.length === 2) return setZoom((z) => Math.max(1, Math.min(6, z * (1 + (f.dSpread ?? 0) * 2.5))))
-      const h = f.hands[0]
-      if (h.pinch) setSplit((v) => Math.max(0, Math.min(100, v + h.dx * 160)))
-      else if (h.open) setPan((p) => ({ x: p.x + h.dx * 900, y: p.y + h.dy * 700 }))
-    },
-  )
   const d = date ?? dates[0]
   const tc = imagery.data?.find((i) => i.date === d && i.product === 'modis_aqua_truecolor')
   const chl = imagery.data?.find((i) => i.date === d && i.product === product)
-  // Live readout at the divider: the real chlorophyll-a retrievals in the grid column under the scanline.
-  // The divider is measured in the frame; the image may be panned or zoomed, so map it into the image first.
-  const [scan, setScan] = useState<{ lon: number; n: number; median: number; max: number } | null | 'outside'>(null)
-  useEffect(() => {
-    const g = chl?.grid
-    const fr = frame.current?.getBoundingClientRect()
-    const im = img.current?.getBoundingClientRect()
-    if (!g || !fr || !im || !im.width) return setScan(null)
-    const u = (fr.left + (split / 100) * fr.width - im.left) / im.width
-    if (u < 0 || u > 1) return setScan('outside')
-    const i = Math.max(0, Math.min(g.lons.length - 1, Math.round(u * (g.lons.length - 1))))
-    const col = g.values.map((row) => row[i]).filter((v): v is number => v !== null).sort((a, b) => a - b)
-    setScan(col.length ? { lon: g.lons[i], n: col.length, median: col[Math.floor(col.length / 2)], max: col[col.length - 1] } : { lon: g.lons[i], n: 0, median: 0, max: 0 })
-  }, [split, chl, zoom, pan])
 
   if (imagery.isError) return <div className="p-6"><ErrorNote error={imagery.error} onRetry={() => imagery.refetch()} /></div>
   if (!imagery.data || !tc) return <div className="grid h-full place-items-center text-[var(--hs-dim)]">Loading cached satellite products...</div>
@@ -118,25 +89,7 @@ export default function Satellite() {
   const onDown = (e: React.PointerEvent, kind: 'split' | 'pan') => {
     ;(e.target as HTMLElement).setPointerCapture(e.pointerId)
     drag.current = { kind, x: e.clientX, y: e.clientY, px: pan.x, py: pan.y }
-    cancelAnimationFrame(glide.current.raf)
-    glide.current = { v: 0, lastX: e.clientX, lastT: performance.now(), raf: 0 }
     e.stopPropagation()
-  }
-  const onUp = () => {
-    const g = drag.current
-    drag.current = null
-    if (g?.kind !== 'split' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-    const w = frame.current?.getBoundingClientRect().width ?? 1
-    let last = performance.now()
-    const step = (now: number) => {
-      const dt = Math.min(0.05, (now - last) / 1000)
-      last = now
-      glide.current.v *= Math.pow(0.02, dt) // friction
-      if (Math.abs(glide.current.v) < 8) return
-      setSplit((v) => Math.max(0, Math.min(100, v + ((glide.current.v * dt) / w) * 100)))
-      glide.current.raf = requestAnimationFrame(step)
-    }
-    glide.current.raf = requestAnimationFrame(step)
   }
   const onMove = (e: React.PointerEvent) => {
     const g = drag.current
@@ -144,11 +97,6 @@ export default function Satellite() {
     if (g.kind === 'split') {
       const r = frame.current!.getBoundingClientRect()
       setSplit(Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100)))
-      const now = performance.now()
-      const dt = Math.max(1, now - glide.current.lastT) / 1000
-      glide.current.v = glide.current.v * 0.6 + ((e.clientX - glide.current.lastX) / dt) * 0.4 // px/s, smoothed
-      glide.current.lastX = e.clientX
-      glide.current.lastT = now
     } else setPan({ x: g.px + (e.clientX - g.x), y: g.py + (e.clientY - g.y) })
   }
 
@@ -174,12 +122,6 @@ export default function Satellite() {
             Overlay opacity
             <input type="range" className="hs-range w-24" min={0.2} max={1} step={0.05} value={opacity} onChange={(e) => setOpacity(Number(e.target.value))} style={{ ['--fill' as string]: `${((opacity - 0.2) / 0.8) * 100}%` }} />
           </label>
-          {gesture.supported && (
-            <button className={clsx('btn !px-2 !py-1 text-xs', gesture.on && '!border-cyan-400/60 !bg-cyan-400/10 text-cyan-200')} onClick={gesture.toggle} disabled={gesture.busy} aria-pressed={gesture.on} title="Gesture mode (webcam, processed locally, never uploaded): palm pans, pinch drags the divider, two hands zoom. Esc turns it off." data-testid="toggle-gesture">
-              {gesture.on ? 'Gesture on' : 'Gesture'}
-            </button>
-          )}
-          {gesture.error && <span className="text-[11px] text-amber-200">{gesture.error}</span>}
           <button className="btn !p-1.5" onClick={() => frame.current?.requestFullscreen?.()} aria-label="Fullscreen viewer">
             <Icon name="expand" />
           </button>
@@ -190,13 +132,12 @@ export default function Satellite() {
             className="absolute inset-0 cursor-grab overflow-hidden bg-black"
             onPointerDown={(e) => onDown(e, 'pan')}
             onPointerMove={onMove}
-            onPointerUp={onUp}
-            onPointerCancel={onUp}
+            onPointerUp={() => (drag.current = null)}
             onWheel={(e) => setZoom((z) => Math.max(1, Math.min(6, z * (e.deltaY < 0 ? 1.12 : 0.89))))}
             onDoubleClick={() => (setZoom(1), setPan({ x: 0, y: 0 }))}
             data-testid="split-viewer"
           >
-            <div ref={img} className="absolute left-1/2 top-1/2 w-[min(100%,calc((100vh-200px)*2.22))]" style={{ aspectRatio: `${ASPECT}`, transform: `translate(-50%,-50%) translate(${pan.x}px,${pan.y}px) scale(${zoom})` }}>
+            <div className="absolute left-1/2 top-1/2 w-[min(100%,calc((100vh-200px)*2.22))]" style={{ aspectRatio: `${ASPECT}`, transform: `translate(-50%,-50%) translate(${pan.x}px,${pan.y}px) scale(${zoom})` }}>
               <img src={tc.url} alt={`MODIS Aqua true colour, ${d}`} className="absolute inset-0 h-full w-full object-fill" draggable={false} />
               {chl?.grid && (
                 <div className="absolute inset-0" style={{ clipPath: `inset(0 0 0 ${split}%)` }}>
@@ -206,16 +147,7 @@ export default function Satellite() {
               )}
             </div>
             <div className="absolute inset-y-0 z-10 w-0" style={{ left: `${split}%` }}>
-              <div className="hs-scanline" />
-              {scan && (
-                <div className={clsx('hs-scan-read', split > 62 && 'flip')} data-testid="scan-readout">
-                  {scan === 'outside'
-                    ? 'divider is off the image'
-                    : scan.n
-                      ? `LON ${Math.abs(scan.lon).toFixed(2)}W · CHL-A MEDIAN ${fmt(scan.median, 1)} · MAX ${fmt(scan.max, 1)} mg m-3 · ${scan.n} px`
-                      : `LON ${Math.abs(scan.lon).toFixed(2)}W · no valid retrievals in this column`}
-                </div>
-              )}
+              <div className="absolute inset-y-0 -left-px w-0.5 bg-white/80 shadow-[0_0_12px_#22d3ee]" />
               <button className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize rounded-full border border-white/70 bg-black/70 px-2 py-1 text-[10px]" onPointerDown={(e) => onDown(e, 'split')} aria-label="Drag to compare imagery and data overlay" data-testid="split-handle">
                 {'<>'}
               </button>

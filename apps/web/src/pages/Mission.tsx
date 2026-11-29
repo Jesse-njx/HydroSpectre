@@ -16,17 +16,6 @@ import { JobProgress } from '../components/JobProgress'
 import { ParamPanel, effectiveCurrent } from '../components/ParamPanel'
 import { StationPanel } from '../components/StationPanel'
 import { Badge, ErrorNote, Icon, Panel, fmt } from '../components/ui'
-import { FpsChip } from '../components/fx'
-import { useGestureMode } from '../lib/useGestureMode'
-import { useDemo } from '../lib/demo'
-import type { Map as MlMap } from 'maplibre-gl'
-
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-const HandIcon = () => (
-  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11m0-1.5V4a1.5 1.5 0 0 1 3 0v7m0-5.5a1.5 1.5 0 0 1 3 0V12m0-3a1.5 1.5 0 0 1 3 0v6a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7L4.2 15a1.6 1.6 0 0 1 2.6-1.8L8 14.5" />
-  </svg>
-)
 
 const LAYERS: { key: LayerKey; label: string }[] = [
   { key: 'water', label: 'Water & coastline' },
@@ -101,72 +90,6 @@ export default function Mission() {
   const layers = useApp((s) => s.layers)
   const hour = useApp((s) => s.hour)
   const role = session.data?.user.role
-  const playing = useApp((s) => s.playing)
-  const cinema = useApp((s) => s.cinema)
-  const mapRef = useRef<MlMap | null>(null)
-  const onMap = useCallback((m: MlMap) => void (mapRef.current = m), [])
-
-  // Cinematic mode: pressing play fades the chrome back and lets the camera drift around the plume.
-  // Any pointer, wheel or key input restores the chrome at once; playback itself carries on.
-  // It stays off during the guided demo (the coach needs the controls visible) and under reduced motion.
-  useEffect(() => {
-    if (!playing || reducedMotion() || useDemo.getState().active) {
-      useApp.getState().setCinema(false)
-      return
-    }
-    const t = window.setTimeout(() => useApp.getState().setCinema(true), 700)
-    return () => window.clearTimeout(t)
-  }, [playing])
-  useEffect(() => {
-    document.body.classList.toggle('hs-cinema', cinema)
-    if (!cinema) return
-    let moved = 0
-    const end = () => useApp.getState().setCinema(false)
-    const onMove = (e: PointerEvent) => {
-      moved += Math.abs(e.movementX) + Math.abs(e.movementY)
-      if (moved > 24) end()
-    }
-    const evs = ['pointerdown', 'wheel', 'keydown', 'touchstart'] as const
-    evs.forEach((e) => window.addEventListener(e, end, { passive: true }))
-    window.addEventListener('pointermove', onMove, { passive: true })
-    let raf = 0
-    let last = performance.now()
-    const drift = (now: number) => {
-      const dt = Math.min(0.1, (now - last) / 1000)
-      last = now
-      const map = mapRef.current
-      if (map && !map.isMoving()) map.jumpTo({ bearing: map.getBearing() + 1.6 * dt })
-      raf = requestAnimationFrame(drift)
-    }
-    raf = requestAnimationFrame(drift)
-    return () => {
-      cancelAnimationFrame(raf)
-      evs.forEach((e) => window.removeEventListener(e, end))
-      window.removeEventListener('pointermove', onMove)
-      document.body.classList.remove('hs-cinema')
-    }
-  }, [cinema])
-
-  // Gesture mode: an open palm orbits the map, a pinch grabs the timeline and scrubs the plume through
-  // simulated time, two hands spread to zoom. A lost hand freezes everything where it was.
-  const durationRef = useRef(duration)
-  durationRef.current = duration
-  const gesture = useGestureMode(
-    [['Open palm', 'move to orbit the map'], ['Pinch + move', 'scrub the plume through time'], ['Two hands', 'spread or close to zoom']],
-    (f) => {
-      const map = mapRef.current
-      if (f.lost || !f.hands.length || !map) return
-      if (f.hands.length === 2) return void map.jumpTo({ zoom: Math.max(5.5, Math.min(12, map.getZoom() + (f.dSpread ?? 0) * 6)) })
-      const h = f.hands[0]
-      if (f.reacquired) return
-      const st = useApp.getState()
-      if (h.pinch) {
-        if (st.playing) st.setPlaying(false)
-        // a hand sweep across the camera's view covers most of the run
-        st.setHour(Math.max(0, Math.min(durationRef.current, st.hour + h.dx * durationRef.current * 1.5)))
-      } else if (h.open) map.jumpTo({ bearing: map.getBearing() - h.dx * 140, pitch: Math.max(0, Math.min(68, map.getPitch() + h.dy * 60)) })
-    },
-  )
 
   useEffect(() => {
     if (params) setDraft(structuredClone(params))
@@ -286,8 +209,6 @@ export default function Mission() {
         flow={flow}
         initialView="western_basin"
         allow3d
-        onMap={onMap}
-        readoutClass="right-[304px] top-3 hidden lg:block"
         onStationClick={onStation}
         onSourceClick={onSource}
         label="Mission Control map of Lake Erie with simulated concentration"
@@ -332,19 +253,6 @@ export default function Mission() {
           >
             3D
           </button>
-          {gesture.supported && (
-            <button
-              className={clsx('btn !p-2', gesture.on && '!border-cyan-400/60 !bg-cyan-400/10 text-cyan-200')}
-              onClick={gesture.toggle}
-              disabled={gesture.busy}
-              aria-label="Gesture mode: control the map and the timeline with your hand"
-              aria-pressed={gesture.on}
-              title="Gesture mode (webcam, processed locally, never uploaded): palm orbits, pinch scrubs time, two hands zoom. Esc turns it off."
-              data-testid="toggle-gesture"
-            >
-              <HandIcon />
-            </button>
-          )}
         </div>
         {panel === 'params' && draft && params && (
           <Panel className="w-[300px] max-w-[calc(100vw-80px)] overflow-hidden md:mt-[76px]">
@@ -379,10 +287,7 @@ export default function Mission() {
         <Panel className="p-3" data-testid="kpis">
           <div className="mb-2 flex items-center justify-between">
             <span className="eyebrow">Situation at T+{hour.toFixed(0)}h</span>
-            <span className="flex items-center gap-1.5">
-              <FpsChip className="!px-1.5 !py-0 !text-[9px]" />
-              <span className="num text-[10px] text-[var(--hs-faint)]">/{duration}h</span>
-            </span>
+            <span className="num text-[10px] text-[var(--hs-faint)]">/{duration}h</span>
           </div>
           <div className="grid grid-cols-2 gap-2">
             {kpis.map((x) => (
@@ -409,21 +314,6 @@ export default function Mission() {
           </Panel>
         )}
         {source && sourceCard}
-      </div>
-
-      {gesture.error && (
-        <div className="glass absolute left-1/2 top-16 z-20 -translate-x-1/2 px-3 py-2 text-xs text-amber-200" role="status">
-          {gesture.error}
-        </div>
-      )}
-      {/* cinematic playback: letterbox and a large clock; both show real simulated time */}
-      <div className="hs-letterbox top-0" aria-hidden="true" />
-      <div className="hs-letterbox bottom-0" aria-hidden="true" />
-      <div className="hs-cinema-clock num" aria-hidden="true">
-        T+{hour.toFixed(1)}h
-        <span>
-          {m ? `${fmt(m.affected_area_km2[k], 0)} km2 modelled affected area · ` : ''}simulated, {duration} h run · move to restore controls
-        </span>
       </div>
 
       {/* job progress */}
