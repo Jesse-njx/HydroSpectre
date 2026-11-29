@@ -397,13 +397,22 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
   useEffect(() => {
     if (!loaded || !syncWith) return
     const map = mapRef.current!
-    let syncing = false
+    // Each twin runs this effect, so a flag held here cannot stop the echo: MapLibre delivers the other map's
+    // 'move' after jumpTo has returned (events are queued during a drag or an eased frame), and the two maps
+    // would then answer each other forever and freeze the tab. Skip when the other camera already matches.
     const handler = () => {
       const other = syncWith.current
-      if (!other || syncing) return
-      syncing = true
-      other.jumpTo({ center: map.getCenter(), zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() })
-      syncing = false
+      if (!other) return
+      const c = map.getCenter()
+      const o = other.getCenter()
+      const same =
+        Math.abs(c.lng - o.lng) < 1e-9 &&
+        Math.abs(c.lat - o.lat) < 1e-9 &&
+        Math.abs(map.getZoom() - other.getZoom()) < 1e-9 &&
+        Math.abs(map.getBearing() - other.getBearing()) < 1e-9 &&
+        Math.abs(map.getPitch() - other.getPitch()) < 1e-9
+      if (same) return
+      other.jumpTo({ center: c, zoom: map.getZoom(), bearing: map.getBearing(), pitch: map.getPitch() })
     }
     map.on('move', handler)
     return () => {
