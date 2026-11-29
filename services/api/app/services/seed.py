@@ -29,6 +29,13 @@ OTHER_WS = sid("workspace:other-agency")
 REGION_ID = sid("region:lake-erie")
 SEED_SCENARIO_ID = sid("scenario:baseline-default")
 SEED_RUN_ID = sid("run:baseline-default")
+# A seeded comparison, so the Intervention Studio, the "best reduction" KPI and the decision brief are never empty
+# for a demo visitor (a Viewer cannot run a comparison). Its rows are not is_seed: "the" baseline is the is_seed run.
+SEED_IV_SCENARIO_ID = sid("scenario:seed-intervention")
+SEED_IV_RUN_ID = sid("run:seed-intervention")
+SEED_CMP_ID = sid("comparison:seed-default")
+SEED_INTERVENTIONS = [{"kind": "agricultural_runoff_reduction", "reduction_fraction": 0.4}]
+SEED_KEEP = (SEED_IV_SCENARIO_ID, SEED_IV_RUN_ID, SEED_CMP_ID)
 DEMO_USERS = {
     "viewer": (sid("user:demo-viewer"), "demo-viewer", "Demo Viewer (sample role)"),
     "analyst": (sid("user:demo-analyst"), "demo-analyst", "Demo Analyst (sample role)"),
@@ -207,7 +214,54 @@ def seed_all(db: Session, compute_baseline: bool = True) -> dict:
         from .jobs_service import execute_run
 
         execute_run(SEED_RUN_ID, None)
-    return {"scenario_id": SEED_SCENARIO_ID, "run_id": SEED_RUN_ID, "recomputed": bool(stale and compute_baseline)}
+    cmp_recomputed = _seed_comparison(db, params, seed, compute_baseline)
+    return {"scenario_id": SEED_SCENARIO_ID, "run_id": SEED_RUN_ID, "comparison_id": SEED_CMP_ID,
+            "recomputed": bool(stale and compute_baseline), "comparison_recomputed": cmp_recomputed}
+
+
+def _seed_comparison(db: Session, params: dict, seed: int, compute: bool) -> bool:
+    """Baseline vs a 40% agricultural-runoff cut, computed by the real solver like any user comparison."""
+    from ..model.solver import MODEL_VERSION
+    from .simulation import COMBINATION_RULE, apply_interventions, compare_metrics
+
+    new_params, applied = apply_interventions(params, SEED_INTERVENTIONS)
+    new_params["name"] = "Intervention: agricultural runoff reduction (40%)"
+    _upsert(db, Scenario, SEED_IV_SCENARIO_ID, workspace_id=DEMO_WS, region_id=REGION_ID, name=new_params["name"],
+            params_json=new_params, seed=seed, created_by=DEMO_USERS["analyst"][0], version=1, is_seed=False,
+            derived_from_id=SEED_SCENARIO_ID, created_at=FIXED_TS, deleted_at=None)
+    h = input_hash(new_params, seed)
+    iv = db.get(SimulationRun, SEED_IV_RUN_ID)
+    stale = (iv is None or iv.input_hash != h or iv.status != "succeeded"
+             or not (run_dir(SEED_IV_RUN_ID) / "frames.f32").exists())
+    if iv is None:
+        iv = SimulationRun(id=SEED_IV_RUN_ID, scenario_id=SEED_IV_SCENARIO_ID, workspace_id=DEMO_WS, status="queued",
+                           model_version=MODEL_VERSION, input_hash=h, is_seed=False, created_at=FIXED_TS)
+        db.add(iv)
+    iv.input_hash, iv.deleted_at = h, None
+    db.commit()
+    if stale and compute:
+        iv.status = "queued"
+        db.commit()
+        from .jobs_service import execute_run
+
+        execute_run(SEED_IV_RUN_ID, None)
+    db.expire_all()
+    base, iv = db.get(SimulationRun, SEED_RUN_ID), db.get(SimulationRun, SEED_IV_RUN_ID)
+    done = base.status == "succeeded" and iv.status == "succeeded" and base.metrics_json and iv.metrics_json
+    _upsert(db, Comparison, SEED_CMP_ID, workspace_id=DEMO_WS, baseline_scenario_id=SEED_SCENARIO_ID,
+            intervention_scenario_id=SEED_IV_SCENARIO_ID, baseline_run_id=SEED_RUN_ID,
+            intervention_run_id=SEED_IV_RUN_ID, interventions_json=SEED_INTERVENTIONS,
+            metric_definition={"threshold_ru": params.get("threshold_ru", 1.0),
+                               "affected_area": "count(C >= threshold) * cell_area",
+                               "mass_proxy": "sum(C * cell_area)",
+                               "pct_change": "(intervention - baseline) / baseline * 100, only if baseline > 0",
+                               "combination_rule": COMBINATION_RULE},
+            result_json=({"applied": applied, "baseline_run_reused": True}
+                         | (compare_metrics(base.metrics_json, iv.metrics_json) if done else {})),
+            status="succeeded" if done else "queued", created_by=DEMO_USERS["analyst"][0], created_at=FIXED_TS,
+            deleted_at=None)
+    db.commit()
+    return bool(stale and compute)
 
 
 def reset_demo(db: Session) -> dict:
@@ -215,16 +269,18 @@ def reset_demo(db: Session) -> dict:
     now = utcnow()
     n_s = n_r = n_c = 0
     for s in db.scalars(select(Scenario).where(Scenario.workspace_id == DEMO_WS, Scenario.is_seed.is_(False),
-                                               Scenario.deleted_at.is_(None))):
+                                               Scenario.id.not_in(SEED_KEEP), Scenario.deleted_at.is_(None))):
         s.deleted_at = now
         n_s += 1
     for r in db.scalars(select(SimulationRun).where(SimulationRun.workspace_id == DEMO_WS,
                                                     SimulationRun.is_seed.is_(False),
+                                                    SimulationRun.id.not_in(SEED_KEEP),
                                                     SimulationRun.deleted_at.is_(None))):
         r.deleted_at = now
         shutil.rmtree(run_dir(r.id), ignore_errors=True)  # purge artifacts; metadata kept for audit
         n_r += 1
-    for c in db.scalars(select(Comparison).where(Comparison.workspace_id == DEMO_WS, Comparison.deleted_at.is_(None))):
+    for c in db.scalars(select(Comparison).where(Comparison.workspace_id == DEMO_WS, Comparison.id.not_in(SEED_KEEP),
+                                             Comparison.deleted_at.is_(None))):
         c.deleted_at = now
         n_c += 1
     db.commit()

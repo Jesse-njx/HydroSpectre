@@ -45,7 +45,7 @@ test('guided live demo drives the real app from reset to the decision brief', as
   await expect(step(page)).toHaveAttribute('data-step', 'console')
   await expect(page.getByTestId('kpi-value-baseline_peak_area')).toContainText('1,208')
   await expect(page.getByTestId('attention')).toContainText('WE6')
-  await expect(page.getByTestId('kpi-value-best_reduction')).toContainText('No comparison yet') // no number is invented
+  await expect(page.getByTestId('kpi-value-best_reduction')).toContainText('%') // from the seeded, really computed comparison
   await coachClear(page)
 
   await page.getByTestId('console-open-mission').click()

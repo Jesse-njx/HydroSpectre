@@ -26,19 +26,30 @@ def test_console_kpis_are_computed_from_stored_data(analyst):
     assert all(a["link"].startswith(("/field", "/mission", "/interventions")) for a in d["attention"])
 
 
-def test_console_best_reduction_is_null_until_a_comparison_exists_then_matches_it(admin, analyst, region_id):
+def test_console_best_reduction_comes_from_the_seeded_comparison_then_the_best_one(admin, analyst, region_id):
+    from app.services.seed import SEED_CMP_ID, SEED_SCENARIO_ID
+
     admin.post("/api/v1/admin/reset-demo", json={})
+    # the demo seeds one finished comparison, and a reset keeps it, so the KPI is never empty for a visitor
+    seeded = analyst.get(f"/api/v1/comparisons/{SEED_CMP_ID}").json()
+    assert seeded["status"] == "succeeded"
     k = {x["id"]: x for x in analyst.get("/api/v1/console").json()["kpis"]}
-    assert k["best_reduction"]["value"] is None and "No comparison" in k["best_reduction"]["how"]
-    from app.services.seed import SEED_SCENARIO_ID
+    assert k["best_reduction"]["value"] == round(seeded["result"]["summary"]["final_mass_pct_change"], 1)
+    assert k["best_reduction"]["link"] == f"/interventions?cmp={SEED_CMP_ID}"
 
     j = analyst.post("/api/v1/comparisons", json={"baseline_scenario_id": SEED_SCENARIO_ID, "interventions": [
-        {"kind": "source_reduction", "reduction_fraction": 0.3}]}).json()
+        {"kind": "source_reduction", "reduction_fraction": 0.9}]}).json()
     assert analyst.wait_job(j["job_id"])["status"] == "succeeded"
     cmp = analyst.get(f"/api/v1/comparisons/{j['comparison_id']}").json()
+    assert cmp["result"]["summary"]["final_mass_pct_change"] < seeded["result"]["summary"]["final_mass_pct_change"]
     k = {x["id"]: x for x in analyst.get("/api/v1/console").json()["kpis"]}
     assert k["best_reduction"]["value"] == round(cmp["result"]["summary"]["final_mass_pct_change"], 1)
     assert k["best_reduction"]["link"] == f"/interventions?cmp={j['comparison_id']}"
+
+    r = admin.post("/api/v1/admin/reset-demo", json={}).json()
+    assert r["comparisons_removed"] >= 1
+    assert analyst.get(f"/api/v1/comparisons/{j['comparison_id']}").status_code == 404
+    assert analyst.get(f"/api/v1/comparisons/{SEED_CMP_ID}").json()["status"] == "succeeded"
 
 
 def test_console_requires_session(app):

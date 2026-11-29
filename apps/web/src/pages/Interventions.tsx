@@ -37,8 +37,15 @@ export default function Interventions() {
   const runs = useRuns()
   const media = useMedia()
   const catalog = useQuery({ queryKey: ['interventions'], staleTime: Infinity, queryFn: () => apiGet<{ items: CatalogItem[]; combination_rule: string }>('/api/v1/interventions') })
-  const cmpId = sp.get('cmp')
   const jobId = sp.get('job')
+  // With no comparison in the URL, open the workspace's newest finished one (the demo seeds one), so the
+  // studio, its chart and the brief never start blank. Running a new comparison replaces it in the URL.
+  const latest = useQuery({
+    queryKey: ['comparisons', 'latest'],
+    enabled: !sp.get('cmp') && !jobId && !sp.get('base'),
+    queryFn: () => apiGet<{ items: { id: string; status: string }[] }>('/api/v1/comparisons?limit=10'),
+  })
+  const cmpId = sp.get('cmp') ?? (jobId || sp.get('base') ? null : latest.data?.items.find((c) => c.status === 'succeeded')?.id ?? null)
   const cmp = useComparison(cmpId)
   const job = useJobEvents(jobId)
   const seedRun = runs.data?.find((r) => r.is_seed)

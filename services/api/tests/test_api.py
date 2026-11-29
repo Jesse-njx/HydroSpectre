@@ -329,7 +329,11 @@ def test_reset_demo_restores_identical_seed(admin, analyst, region_id):
     r = admin.post("/api/v1/admin/reset-demo")
     assert r.status_code == 200 and r.json()["runs_removed"] >= 1
     after = analyst.get("/api/v1/simulations").json()["items"]
-    assert [x["id"] for x in after] == [seed_before["id"]]
+    from app.services.seed import SEED_IV_RUN_ID
+
+    # the seeded baseline and the seeded comparison's intervention run survive; the user's run is gone
+    assert sorted(x["id"] for x in after) == sorted([seed_before["id"], SEED_IV_RUN_ID])
+    after = [x for x in after if x["is_seed"]]
     assert after[0]["diagnostics"]["frames_sha256"] == seed_before["diagnostics"]["frames_sha256"]
     audit = admin.get("/api/v1/admin/audit").json()["items"]
     assert any(a["action"] == "admin.reset_demo" for a in audit)
