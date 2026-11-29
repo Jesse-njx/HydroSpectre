@@ -240,10 +240,15 @@ export function Commander({ session }: { session: SessionInfo }) {
     setBusySince(Date.now())
     try {
       const st = useApp.getState()
+      // Pages without an explicit selection (console, satellite, ...) still show the precomputed baseline,
+      // so fall back to it rather than telling the operator that no run is selected.
+      const seed = runs.data?.find((x) => x.is_seed && x.status === 'succeeded')
+      const runId = st.active.runId ?? seed?.id ?? null
+      const scenarioId = st.active.scenarioId ?? (st.active.runId ? null : seed?.scenario_id) ?? null
       const r = await apiPost<{ mode: string; text: string; note: string | null; actions: Action[]; labels: { mode: string } }>('/api/v1/ai/command', {
         message: m,
         prefer,
-        context: { region_id: region.data?.id ?? '', scenario_id: st.active.scenarioId, run_id: st.active.runId, comparison_id: st.active.comparisonId },
+        context: { region_id: region.data?.id ?? '', scenario_id: scenarioId, run_id: runId, comparison_id: st.active.comparisonId },
       })
       r.actions.filter((a) => a.status === 'ready' && a.effect === 'client').forEach((a) => {
         runClientAction(a)
@@ -252,7 +257,9 @@ export function Commander({ session }: { session: SessionInfo }) {
       if (r.actions.some((a) => a.status === 'ready' && a.effect === 'server')) signal('commander-plan')
       setLastEngine(r.labels.mode)
       const said = [r.text, ...r.actions.filter((a) => a.result_text).map((a) => a.result_text!)].filter(Boolean).join(' ')
-      add({ who: 'ai', text: said || (r.actions.length ? 'Plan ready.' : 'No action.'), mode: r.labels.mode, note: r.note, actions: r.actions, refs: r.actions.flatMap((a) => a.references ?? []) })
+      const usable = r.actions.some((a) => a.status === 'ready' || a.status === 'done' || a.status === 'executed')
+      const fallback = !r.actions.length ? 'No action.' : usable ? 'Plan ready.' : 'Could not carry that out; see the reason below.'
+      add({ who: 'ai', text: said || fallback, mode: r.labels.mode, note: r.note, actions: r.actions, refs: r.actions.flatMap((a) => a.references ?? []) })
     } catch (e) {
       add({ who: 'system', text: e instanceof ApiError && e.status === 429 ? `Rate limited, retry in ${e.retryAfter ?? 5}s.` : e instanceof Error ? e.message : 'Command failed.' })
     } finally {
