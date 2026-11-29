@@ -21,3 +21,4 @@ var/
 fixtures/raw/
 *.log
 .DS_Store
+*.tsbuildinfo
