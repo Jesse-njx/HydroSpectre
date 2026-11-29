@@ -13,6 +13,7 @@ import '@fontsource/jetbrains-mono/400.css'
 import './styles.css'
 import { Shell } from './components/Shell'
 import { ApiError } from './lib/api'
+import { Caustics, PointerFx } from './components/fx'
 
 const Landing = lazy(() => import('./pages/Landing'))
 const Mission = lazy(() => import('./pages/Mission'))
@@ -39,6 +40,8 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>
       <BrowserRouter basename={BASE || undefined}>
+        <Caustics />
+        <PointerFx />
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<Landing />} />

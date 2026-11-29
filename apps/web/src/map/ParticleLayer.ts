@@ -82,6 +82,8 @@ export class ParticleLayer implements CustomLayerInterface {
   showFlow = true
   field: Float32Array | null = null
   playing = false
+  /** Share of the particles advected and drawn (the quality governor lowers it on slow machines). */
+  fraction = 1
 
   constructor(private cfg: ParticleConfig) {
     const n = cfg.count ?? 3500
@@ -171,11 +173,15 @@ export class ParticleLayer implements CustomLayerInterface {
     this.gl = null
   }
 
+  private active() {
+    return Math.max(1, Math.floor(this.px.length * this.fraction))
+  }
+
   private step(dtReal: number) {
     const hours = Math.min(dtReal, 0.1) * DRIFT_HOURS_PER_SECOND
     const ci = (this.cfg.u * 3600 * hours) / this.cfg.dx
     const cj = (this.cfg.v * 3600 * hours) / this.cfg.dy
-    const n = this.px.length
+    const n = this.active()
     const nx = this.cfg.nx
     const f = this.field
     const tailScale = 0.12 / Math.max(hours, 1e-6)
@@ -229,16 +235,16 @@ export class ParticleLayer implements CustomLayerInterface {
     g.uniformMatrix4fv(g.getUniformLocation(this.prog, 'u_matrix'), false, new Float32Array(options.defaultProjectionData.mainMatrix as ArrayLike<number>))
     g.bindVertexArray(this.vao)
     g.bindBuffer(g.ARRAY_BUFFER, this.buf)
-    g.bufferData(g.ARRAY_BUFFER, this.verts, g.DYNAMIC_DRAW)
+    g.bufferData(g.ARRAY_BUFFER, this.verts.subarray(0, this.active() * 8), g.DYNAMIC_DRAW)
     g.enable(g.BLEND)
     g.blendFunc(g.ONE, g.ONE_MINUS_SRC_ALPHA)
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
     g.uniform1f(g.getUniformLocation(this.prog, 'u_size'), 3.2 * dpr)
     g.uniform1f(g.getUniformLocation(this.prog, 'u_points'), 0)
-    g.drawArrays(g.LINES, 0, this.px.length * 2)
+    g.drawArrays(g.LINES, 0, this.active() * 2)
     g.uniform1f(g.getUniformLocation(this.prog, 'u_points'), 1)
     // heads only: every second vertex
-    for (let s = 0; s < 1; s++) g.drawArrays(g.POINTS, 0, this.px.length * 2)
+    for (let s = 0; s < 1; s++) g.drawArrays(g.POINTS, 0, this.active() * 2)
     g.bindVertexArray(null)
     this.map?.triggerRepaint()
   }

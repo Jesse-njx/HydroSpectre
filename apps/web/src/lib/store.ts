@@ -12,6 +12,9 @@ interface AppState {
   layers: Record<LayerKey, boolean>
   viewRequest: { view: ViewKey; nonce: number } | null
   commanderOpen: boolean
+  /** Mission Control cinematic playback: chrome fades back while the plume plays. */
+  cinema: boolean
+  setCinema: (c: boolean) => void
   /** 3-D extruded columns of the concentration field (Mission Control). */
   view3d: boolean
   setView3d: (v: boolean) => void
@@ -38,6 +41,8 @@ export const useApp = create<AppState>((set) => ({
   layers: { water: true, satellite: false, flow: true, concentration: true, stations: true, labels: true },
   viewRequest: null,
   commanderOpen: false,
+  cinema: false,
+  setCinema: (cinema) => set({ cinema }),
   view3d: false,
   setView3d: (view3d) => set({ view3d }),
   active: { runId: null, scenarioId: null, comparisonId: null },

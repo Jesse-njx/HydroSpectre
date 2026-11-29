@@ -9,6 +9,7 @@ import { MapView } from '../map/MapView'
 import { Legend } from './Mission'
 import { LiveWindReading } from '../components/LiveWind'
 import { Badge, ErrorNote, Icon, Panel, fmt } from '../components/ui'
+import { CountUp } from '../components/fx'
 
 function greeting(d = new Date()) {
   const h = d.getHours()
@@ -18,8 +19,8 @@ function greeting(d = new Date()) {
 const SEV: Record<string, string> = { high: 'bg-rose-400', medium: 'bg-amber-300', info: 'bg-slate-400' }
 
 function KpiCard({ k }: { k: ConsoleKpi }) {
-  const value =
-    k.value === null ? '-' : k.id === 'best_reduction' ? `${k.value > 0 ? '+' : ''}${k.value.toFixed(1)}%` : fmt(k.value, 0)
+  const format = (v: number) => (k.id === 'best_reduction' ? `${v > 0 ? '+' : ''}${v.toFixed(1)}%` : fmt(v, 0))
+  const value = k.value === null ? '-' : <CountUp value={k.value} format={format} />
   const body = (
     <>
       <div className="flex items-start justify-between gap-2">

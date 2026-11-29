@@ -221,3 +221,21 @@ The inferno colour-map control points come from matplotlib (CC0). No templates o
 The live demo runs behind a reverse proxy at a path prefix (`/~user/app/`). Build the web app with
 `VITE_BASE_PATH=/~user/app/` and serve it with `vite preview`: assets, routes and API calls then carry the prefix
 (`apps/web/src/lib/basePath.ts`). With the default `/` nothing changes.
+
+## Interface: "Abyssal Observatory"
+
+The front end wears a deep-water identity: a surface-to-abyss gradient with a faint caustics shader behind non-map
+screens, liquid-glass panels, and a live instrument readout (the map's true centre, view width, bearing and pitch).
+
+- **Camera flights.** Full-size maps never cut: each view takes off from where the previous one left the camera and
+  flies to its own scene (`apps/web/src/map/flyToScene.ts`). Choosing a station in Field Ops flies along the shoreline to it.
+- **Cinematic playback.** Pressing play in Mission Control fades the chrome back, closes letterbox bars and lets the
+  camera drift; any input restores the controls. It stays off during the guided demo and under reduced motion.
+- **Gesture mode** (Mission Control and Satellite Intel, off by default): a webcam hand tracker, MediaPipe HandLandmarker,
+  served entirely from `apps/web/public/vendor/mediapipe` and processed in the browser. Open palm orbits the map, a pinch
+  grabs the timeline and scrubs the plume through simulated time, two hands zoom. Esc switches it off; the app is fully
+  usable with the camera denied.
+- **Quality governor.** `apps/web/src/lib/quality.ts` samples the frame rate and steps down (fewer particles and no edge
+  shimmer, then pixel ratio 1) if 30 fps cannot be held for two seconds. Mission Control shows the live fps.
+- **Landing.** The first viewport is the baseline plume playing over the lake with the modelled affected area in large
+  type (after sign-in, since all data needs a session). The rotating-Earth intro runs for at most 2.5 s on a first visit.
