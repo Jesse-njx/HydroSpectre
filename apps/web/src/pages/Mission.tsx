@@ -8,14 +8,14 @@ import { useRunFrames } from '../lib/useFrames'
 import { useApp, type LayerKey } from '../lib/store'
 import { applyOverrides, createAndRun } from '../lib/actions'
 import { CONC_SCALE, gradientCss, LUT_INFERNO } from '../lib/colormap'
-import { MapView } from '../map/MapView'
+import { MAP_ATTRIBUTION, MapView } from '../map/MapView'
 import { DRIFT_HOURS_PER_SECOND } from '../map/ParticleLayer'
 import { Timeline, usePlayback } from '../components/Timeline'
 import { TimeChart } from '../components/charts'
 import { JobProgress } from '../components/JobProgress'
 import { ParamPanel, effectiveCurrent } from '../components/ParamPanel'
 import { StationPanel } from '../components/StationPanel'
-import { Badge, ErrorNote, Icon, Panel, fmt } from '../components/ui'
+import { AboutData, Badge, ErrorNote, Icon, Panel, ProvBadge, fmt } from '../components/ui'
 
 const LAYERS: { key: LayerKey; label: string }[] = [
   { key: 'water', label: 'Water & coastline' },
@@ -48,7 +48,7 @@ export function Legend({ flow }: { flow: boolean }) {
         <span>10</span>
         <span>{CONC_SCALE.max}+</span>
       </div>
-      {flow && <div className="mt-1 text-[10px] text-[var(--hs-faint)]">Particles follow the model's effective current; animation 1 s = {DRIFT_HOURS_PER_SECOND} h drift. Visual only.</div>}
+      {flow && <div className="mt-1 text-[10px] text-[var(--hs-faint)]">Particles: model current, 1 s = {DRIFT_HOURS_PER_SECOND} h drift (visual only)</div>}
     </div>
   )
 }
@@ -56,7 +56,7 @@ export function Legend({ flow }: { flow: boolean }) {
 export function Legend3D() {
   return (
     <div className="mt-2 rounded-md border border-cyan-400/20 bg-cyan-400/[0.05] px-2 py-1.5 text-[10px] leading-snug text-[var(--hs-dim)]" data-testid="legend-3d">
-      <span className="font-semibold text-cyan-200">3D: height = relative concentration</span>, on the same log scale and colours as above (taller = more RU). Each column is a 2 x 2 block of solver cells (about 4 km), averaged over its water cells; driven by the same frames as the 2D layer.
+      <span className="font-semibold text-cyan-200">3D: height = relative concentration</span> <span title="Same log scale and colours as above (taller = more RU). Each column is a 2 x 2 block of solver cells (about 4 km), averaged over its water cells; driven by the same frames as the 2D layer.">(2 x 2 cell columns, same scale)</span>
     </div>
   )
 }
@@ -212,27 +212,26 @@ export default function Mission() {
         onStationClick={onStation}
         onSourceClick={onSource}
         label="Mission Control map of Lake Erie with simulated concentration"
+        attribution={false}
       />
 
-      {/* scenario header */}
-      <div className="pointer-events-none absolute left-3 right-3 top-3 flex flex-wrap items-start gap-2 md:left-[72px]">
-        <Panel className="pointer-events-auto max-w-[min(560px,100%)] px-3 py-2">
-          <div className="eyebrow">Lake Erie - SDG 6.3 nutrient-transport twin</div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-[family-name:var(--font-display)] text-base font-semibold sm:text-lg" data-testid="scenario-name">{scenario?.name ?? 'Loading scenario...'}</h1>
-            <Badge kind="simulated">{run.data?.is_seed ? 'Simulation (precomputed baseline)' : 'Simulation'}</Badge>
-            {run.data && run.data.status !== 'succeeded' && <span className="chip">{run.data.status}</span>}
-          </div>
-          {run.data && (
-            <div className="num mt-0.5 hidden text-[10px] text-[var(--hs-faint)] sm:block">
-              run {run.data.id.slice(0, 8)} - seed {scenario?.seed} - {run.data.model_version} - dt {Number(run.data.diagnostics.dt_s ?? 0).toFixed(0)} s, Courant {Number(run.data.diagnostics.courant_number ?? 0).toFixed(2)}
-            </div>
-          )}
-        </Panel>
+      {/* run title: a compact chip, top centre, clear of both side panels (layout contract: 12 + 48 + 8 + 300 px left, 300 + 12 px right) */}
+      <div className="pointer-events-none absolute left-3 right-3 top-3 z-10 flex justify-start md:left-[380px] md:right-[324px] md:justify-center">
+        <div
+          className="glass pointer-events-auto flex h-9 min-w-0 max-w-full items-center gap-2 rounded-full px-3"
+          data-testid="run-chip"
+          title={run.data ? `run ${run.data.id.slice(0, 8)} - seed ${scenario?.seed} - ${run.data.model_version} - dt ${Number(run.data.diagnostics.dt_s ?? 0).toFixed(0)} s, Courant ${Number(run.data.diagnostics.courant_number ?? 0).toFixed(2)}` : undefined}
+        >
+          <h1 className="min-w-0 truncate font-[family-name:var(--font-display)] text-[14px] font-semibold" data-testid="scenario-name">
+            {scenario?.name ?? 'Loading scenario...'}
+          </h1>
+          <Badge kind="simulated">{run.data?.is_seed ? 'Baseline' : 'Simulation'}</Badge>
+          {run.data && run.data.status !== 'succeeded' && <span className="chip shrink-0">{run.data.status}</span>}
+        </div>
       </div>
 
       {/* left rail */}
-      <div className="absolute bottom-[132px] left-3 top-[104px] z-10 flex gap-2 md:top-3">
+      <div className="absolute bottom-[132px] left-3 top-[56px] z-10 flex items-start gap-2 md:top-3">
         <div className="glass flex h-fit flex-col gap-1 p-1">
           <button className={clsx('btn !p-2', panel === 'params' && '!border-cyan-400/60 !bg-cyan-400/10')} onClick={() => setPanel(panel === 'params' ? null : 'params')} aria-label="Scenario parameters" aria-pressed={panel === 'params'} data-testid="toggle-params">
             <Icon name="sliders" size={18} />
@@ -255,12 +254,12 @@ export default function Mission() {
           </button>
         </div>
         {panel === 'params' && draft && params && (
-          <Panel className="w-[300px] max-w-[calc(100vw-80px)] overflow-hidden md:mt-[76px]">
+          <Panel className="max-h-full w-[300px] max-w-[calc(100vw-80px)] overflow-y-auto">
             <ParamPanel base={params} draft={draft} setDraft={setDraft} onRun={run_} canRun={role !== 'viewer'} busy={submitting || (!!jobId && !job.done)} onLiveWind={setLiveWind} />
           </Panel>
         )}
         {panel === 'layers' && (
-          <Panel className="h-fit w-[240px] p-3 md:mt-[76px]">
+          <Panel className="h-fit max-h-full w-[260px] overflow-y-auto p-3">
             <div className="eyebrow mb-2">Map layers</div>
             {LAYERS.map((l) => (
               <label key={l.key} className="flex cursor-pointer items-center justify-between py-1.5 text-sm">
@@ -268,9 +267,7 @@ export default function Mission() {
                 <input type="checkbox" checked={layers[l.key]} onChange={(e) => useApp.getState().setLayer(l.key, e.target.checked)} className="accent-cyan-400" />
               </label>
             ))}
-            <div className="mt-2 border-t border-[var(--hs-line)] pt-2 text-[10px] text-[var(--hs-faint)]">
-              Basemap: Natural Earth (public domain) + NASA Blue Marble NG via GIBS. Bundled offline.
-            </div>
+            <div className="mt-2 border-t border-[var(--hs-line)] pt-2 text-[10px] text-[var(--hs-faint)]">Basemap bundled offline (public domain).</div>
             <div className="mt-2 flex flex-wrap gap-1">
               {(['whole_lake', 'western_basin', 'central_basin', 'eastern_basin'] as const).map((v) => (
                 <button key={v} className="btn !px-2 !py-0.5 text-[11px]" onClick={() => useApp.getState().requestView(v)}>
@@ -283,29 +280,41 @@ export default function Mission() {
       </div>
 
       {/* right column: KPIs / cards */}
-      <div className="absolute bottom-[132px] right-3 top-3 z-10 hidden w-[288px] flex-col gap-2 md:flex">
-        <Panel className="p-3" data-testid="kpis">
+      <div className="absolute bottom-[132px] right-3 top-3 z-10 hidden w-[300px] flex-col gap-2 md:flex">
+        <Panel className="shrink-0 p-3" data-testid="kpis">
           <div className="mb-2 flex items-center justify-between">
             <span className="eyebrow">Situation at T+{hour.toFixed(0)}h</span>
             <span className="num text-[10px] text-[var(--hs-faint)]">/{duration}h</span>
           </div>
           <div className="grid grid-cols-2 gap-2">
             {kpis.map((x) => (
-              <div key={x.label} className="rounded-lg border border-[var(--hs-line)] bg-black/20 p-2" title={x.tip}>
-                <div className="text-[10px] leading-tight text-[var(--hs-dim)]">{x.label}</div>
-                <div className="num mt-0.5 text-lg leading-tight">
+              <div key={x.label} className="rounded-lg border border-[var(--hs-line)] bg-black/20 p-2">
+                <div className="min-h-[24px] text-[10px] leading-tight text-[var(--hs-dim)]">{x.label}</div>
+                <div className="num mt-0.5 text-[22px] leading-tight text-white">
                   {x.value} <span className="text-[10px] text-[var(--hs-faint)]">{x.unit}</span>
                 </div>
                 <div className="mt-1">
-                  <Badge kind={x.kind} />
+                  <ProvBadge kind={x.kind} how={x.tip} />
                 </div>
               </div>
             ))}
             {!m && <div className="col-span-2 text-xs text-[var(--hs-dim)]">{ready ? 'Loading metrics...' : 'Waiting for the solver...'}</div>}
           </div>
-          <div className="mt-3">
+          <div className="mt-3 border-t border-[var(--hs-line)] pt-2" data-testid="legend-footer">
             <Legend flow={layers.flow} />
             {view3d && <Legend3D />}
+          </div>
+          <AboutData className="mt-2">
+            {run.data && (
+              <p className="num text-[10px]">
+                run {run.data.id.slice(0, 8)} - seed {scenario?.seed} - {run.data.model_version} - dt {Number(run.data.diagnostics.dt_s ?? 0).toFixed(0)} s, Courant {Number(run.data.diagnostics.courant_number ?? 0).toFixed(2)}
+              </p>
+            )}
+            <p>Concentrations are relative units (RU) from the 2-D advection-diffusion solver: an educational transport proxy, not calibrated chlorophyll-a or microcystin and not a forecast.</p>
+            <p>Frames are the solver's float32 output, interpolated between saved steps. Stations are cached GLERL / NDBC observations.</p>
+          </AboutData>
+          <div className="mt-2 text-[10px] text-[var(--hs-faint)]" data-testid="map-attribution">
+            Map: {MAP_ATTRIBUTION}
           </div>
         </Panel>
         {station && (
@@ -360,8 +369,9 @@ export default function Mission() {
           <div className="min-w-0 flex-1">
             <Timeline duration={duration} frameInterval={frameInterval} buffered={frames.buffered} frameCount={run.data?.frame_count ?? 0} />
             <div className="hidden px-3 pb-2 text-[10px] text-[var(--hs-faint)] sm:block">
-              Space play/pause - arrow keys step {frameInterval} h frames - click the chart to seek. Frames are the solver's float32 output, interpolated between saved steps.
+              Space play/pause - arrow keys step {frameInterval} h - click the chart to seek<span className="md:hidden"> - Map: {MAP_ATTRIBUTION}</span>
             </div>
+            <div className="px-3 pb-1.5 text-[9px] text-[var(--hs-faint)] sm:hidden">Map: {MAP_ATTRIBUTION}</div>
           </div>
           {m && (
             <div className="hidden w-[340px] border-l border-[var(--hs-line)] p-2 lg:block" data-testid="mini-chart">

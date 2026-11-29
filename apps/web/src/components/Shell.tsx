@@ -10,6 +10,7 @@ import { DemoLogin } from './DemoLogin'
 import { Commander } from './Commander'
 import { Coach } from './Coach'
 import { useDemo } from '../lib/demo'
+import { startFpsWatchdog, useMotion } from '../lib/motion'
 
 const NAV = [
   { to: '/home', label: 'Console', short: 'Home' },
@@ -43,6 +44,18 @@ export function Shell({ children }: { children: ReactNode }) {
   const apiUp = !ping.isError
   const setCommanderOpen = useApp((s) => s.setCommanderOpen)
   const commanderOpen = useApp((s) => s.commanderOpen)
+  const demoActive = useDemo((s) => s.active)
+  const demoHidden = useDemo((s) => s.hidden)
+  const reduceMotion = useMotion((s) => s.reduceMotion)
+  const lowQuality = useMotion((s) => s.lowQuality)
+  const lowQualityReason = useMotion((s) => s.lowQualityReason)
+  const [asideSlot, setAsideSlot] = useState<HTMLDivElement | null>(null)
+  const [barSlot, setBarSlot] = useState<HTMLDivElement | null>(null)
+
+  useEffect(() => startFpsWatchdog(), [])
+  useEffect(() => {
+    document.documentElement.classList.toggle('hs-reduce-motion', reduceMotion)
+  }, [reduceMotion])
 
   useEffect(() => {
     const h = () => qc.invalidateQueries({ queryKey: ['session'] })
@@ -125,8 +138,28 @@ export function Shell({ children }: { children: ReactNode }) {
             {apiUp ? 'API connected' : 'API unreachable'}
           </span>
           <Clock />
+          {demoActive && demoHidden && (
+            <button className="btn whitespace-nowrap !py-1 text-xs" onClick={() => useDemo.getState().setHidden(false)} data-testid="coach-show" title="Show the live demo guide again">
+              <Icon name="play" size={12} /> Guide
+            </button>
+          )}
           <button
-            className={clsx('btn !py-1', commanderOpen && '!border-cyan-400/60')}
+            className={clsx('btn hidden whitespace-nowrap !px-2 !py-1 text-[11px] lg:inline-flex', reduceMotion && '!border-cyan-400/60 text-cyan-200')}
+            onClick={() => useMotion.getState().setReduceMotion(!reduceMotion)}
+            aria-pressed={reduceMotion}
+            data-testid="toggle-reduce-motion"
+            title={`Reduce motion: freeze flow particles and decorative animation (solver playback still works).${lowQuality ? ` Rendering quality lowered automatically (${lowQualityReason ?? 'slow device'}): fewer particles.` : ''}`}
+          >
+            {reduceMotion ? 'Motion off' : (
+              <>
+                <span className="xl:hidden">Motion</span>
+                <span className="hidden xl:inline">Reduce motion</span>
+              </>
+            )}
+            {lowQuality && <span className="ml-1 rounded bg-amber-400/15 px-1 text-[9px] uppercase tracking-wide text-amber-200">lite</span>}
+          </button>
+          <button
+            className={clsx('btn whitespace-nowrap !py-1', commanderOpen && '!border-cyan-400/60')}
             onClick={() => setCommanderOpen(!commanderOpen)}
             data-testid="open-commander"
             title={ai ? (ai.live_available ? `AI Commander (live LLM: ${ai.model})` : 'AI Commander (deterministic parser)') : 'AI Commander'}
@@ -146,18 +179,28 @@ export function Shell({ children }: { children: ReactNode }) {
                 {resetting ? 'Resetting...' : 'Reset demo'}
               </button>
             )}
+            <NavLink to="/intro" className="text-[var(--hs-faint)] hover:text-white" title="Replay the globe intro" data-testid="nav-intro">
+              Intro
+            </NavLink>
             <span className="chip" title={me.user.display_name}>
               {me.user.role}
             </span>
-            <button className="text-[var(--hs-dim)] hover:text-white" onClick={logout}>
+            <button className="whitespace-nowrap text-[var(--hs-dim)] hover:text-white" onClick={logout}>
               Sign out
             </button>
           </div>
         </div>
       </header>
-      <main className="relative min-h-0 flex-1">{children}</main>
+      {/* the live demo guide is laid out in flow (right column or bottom bar), so it never covers the page */}
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1">
+          <main className="relative min-h-0 min-w-0 flex-1">{children}</main>
+          <div ref={setAsideSlot} className="shrink-0 empty:hidden" />
+        </div>
+        <div ref={setBarSlot} className="shrink-0 empty:hidden" />
+      </div>
       <Commander session={me} />
-      <Coach />
+      <Coach asideSlot={asideSlot} barSlot={barSlot} />
     </div>
   )
 }

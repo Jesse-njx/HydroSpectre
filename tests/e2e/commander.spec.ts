@@ -5,7 +5,8 @@ import { expect, test } from '@playwright/test'
 test('commander compare command runs a real comparison after confirmation', async ({ page }) => {
   await page.goto('/')
   await page.getByTestId('login-analyst').click()
-  await page.getByTestId('skip').click()
+  await expect(page).toHaveURL(/\/home/)
+  await page.goto('/mission')
   await expect(page.getByTestId('kpis')).toBeVisible()
   await page.getByTestId('open-commander').click()
   const input = page.getByTestId('commander-input')

@@ -10,7 +10,7 @@ test('mission simulation to intervention comparison', async ({ page }) => {
   // reset to the deterministic demo state as admin, then sign in as the analyst sample role
   await page.goto('/')
   await page.getByTestId('login-admin').click()
-  await expect(page.getByTestId('enter')).toBeVisible()
+  await expect(page).toHaveURL(/\/home/) // signed-in users land on the console (data first)
   const reset = await page.evaluate(async () => {
     const s = await (await fetch('/api/v1/auth/session')).json()
     const r = await fetch('/api/v1/admin/reset-demo', { method: 'POST', headers: { 'X-CSRF-Token': s.csrf_token, 'Content-Type': 'application/json' }, body: '{}' })
@@ -20,7 +20,8 @@ test('mission simulation to intervention comparison', async ({ page }) => {
   expect(reset).toBe(200)
   await page.goto('/')
   await page.getByTestId('login-analyst').click()
-  await page.getByTestId('skip').click()
+  await expect(page).toHaveURL(/\/home/)
+  await page.goto('/mission')
 
   // Mission Control: precomputed baseline is instantly available
   await expect(page).toHaveURL(/\/mission/)

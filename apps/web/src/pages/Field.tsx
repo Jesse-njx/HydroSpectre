@@ -210,7 +210,7 @@ export default function Field() {
           )}
           <Panel className="p-3 text-[11px] text-[var(--hs-dim)]">
             <Badge kind="illustrative">Not implemented</Badge>
-            <p className="mt-1">No camera feeds: HydroSpectre has no access to live field cameras, so none are shown. pH is not reported in the GLERL datashare and is shown as unavailable.</p>
+            <p className="mt-1" title="HydroSpectre has no access to live field cameras, so none are shown. pH is not reported in the GLERL datashare and is shown as unavailable.">No live camera feeds; pH is not in the GLERL datashare.</p>
           </Panel>
         </div>
       </div>

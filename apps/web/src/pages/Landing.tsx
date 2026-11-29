@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { maplibregl } from '../map/maplibre'
 import type { Map as MlMap } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -10,10 +10,52 @@ import { useDemo } from '../lib/demo'
 import { buildStyle } from '../map/style'
 import { webglAvailable } from '../map/MapView'
 import { DemoLoginButtons } from '../components/DemoLogin'
-import { Logo } from '../components/ui'
+import { Badge, Logo, fmt } from '../components/ui'
+import { useMotion } from '../lib/motion'
 
 const ERIE = { center: [-82.95, 41.78] as [number, number], zoom: 7.4, pitch: 48, bearing: -12 }
-const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const reduced = () => useMotion.getState().reduceMotion
+
+interface Snapshot {
+  scenario: string
+  seed: number
+  model_version: string
+  frame_hour: number
+  peak_affected_area_km2: number
+  threshold_ru: number
+}
+
+/** Real solver output for the public first screen: the precomputed baseline's final frame (static snapshot). */
+function PlumeSnapshot() {
+  const [meta, setMeta] = useState<Snapshot | null>(null)
+  useEffect(() => {
+    fetch('/img/baseline_plume.json')
+      .then((r) => (r.ok ? r.json() : null))
+      .then(setMeta)
+      .catch(() => setMeta(null))
+  }, [])
+  return (
+    <figure className="glass overflow-hidden" data-testid="landing-snapshot">
+      <div className="flex items-start justify-between gap-3 px-4 pt-4">
+        <div>
+          <div className="eyebrow">Baseline peak affected area</div>
+          <div className="num mt-1 text-[44px] font-medium leading-none tracking-tight text-white" data-testid="landing-kpi">
+            {meta ? fmt(meta.peak_affected_area_km2, 0) : '...'}
+            <span className="ml-1.5 text-base text-[var(--hs-dim)]">km²</span>
+          </div>
+        </div>
+        <Badge kind="simulated" title="Output of the local advection-diffusion solver, not an observation" />
+      </div>
+      <div className="relative mx-4 mt-3 aspect-[576/264] rounded-lg bg-[#060d1c]">
+        <img src="/img/baseline_plume.png" alt="Simulated nutrient plume in Lake Erie's western basin at the end of the 72-hour baseline run" className="absolute inset-0 h-full w-full object-contain" style={{ imageRendering: 'auto' }} />
+        <span className="absolute left-2 top-2 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-[var(--hs-dim)]">Maumee plume, T+{meta?.frame_hour ?? 72}h</span>
+      </div>
+      <figcaption className="px-4 pb-3 pt-2 text-[11px] text-[var(--hs-faint)]">
+        {meta ? `${meta.scenario} · seed ${meta.seed} · ${meta.model_version} · area with C ≥ ${meta.threshold_ru} RU` : 'Precomputed baseline run'} · static snapshot
+      </figcaption>
+    </figure>
+  )
+}
 
 function Globe({ onReady, mapRef }: { onReady: () => void; mapRef: React.MutableRefObject<MlMap | null> }) {
   const el = useRef<HTMLDivElement>(null)
@@ -54,7 +96,74 @@ function Globe({ onReady, mapRef }: { onReady: () => void; mapRef: React.Mutable
   return <div ref={el} className="absolute inset-0" aria-label="Rotating Earth (NASA Blue Marble)" role="img" />
 }
 
-export default function Landing() {
+export default function Landing({ intro = false }: { intro?: boolean }) {
+  const session = useSession()
+  // signed in and not replaying the intro: go straight to the data
+  if (!intro && session.data) return <Navigate to="/home" replace />
+  if (!intro && session.isLoading) return <div className="starfield h-full" />
+  return intro ? <IntroLanding /> : <DataLanding />
+}
+
+/** Default public entry: data first. No WebGL, no waiting. */
+function DataLanding() {
+  const session = useSession()
+  const nav = useNavigate()
+  const qc = useQueryClient()
+  const [demoBusy, setDemoBusy] = useState(false)
+  const [demoErr, setDemoErr] = useState<string | null>(null)
+  const startDemo = async () => {
+    setDemoBusy(true)
+    setDemoErr(null)
+    try {
+      if (!session.data) {
+        const s = await apiPost<SessionInfo>('/api/v1/auth/demo-login', { role: 'analyst' })
+        setCsrf(s.csrf_token)
+        qc.setQueryData(['session'], s)
+      }
+      useDemo.getState().start()
+      nav('/home')
+    } catch (e) {
+      setDemoErr(e instanceof Error ? e.message : 'Sign-in failed')
+    } finally {
+      setDemoBusy(false)
+    }
+  }
+  return (
+    <div className="starfield relative h-full overflow-y-auto" data-testid="landing">
+      <div className="mx-auto grid min-h-full max-w-6xl content-center items-center gap-8 p-6 sm:p-10 lg:grid-cols-[1.1fr_1fr]">
+        <div>
+          <div className="mb-3 flex items-center gap-3">
+            <Logo size={40} />
+            <div className="eyebrow">K-Dub Track 1 - SDG 6.3 water quality</div>
+          </div>
+          <h1 className="font-[family-name:var(--font-display)] text-5xl font-semibold tracking-tight sm:text-6xl">HydroSpectre</h1>
+          <p className="mt-2 font-[family-name:var(--font-display)] text-xl text-cyan-200 sm:text-2xl">See the Invisible. Simulate the Future.</p>
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-[var(--hs-dim)]">
+            A geospatial digital twin of Lake Erie's harmful-algal-bloom nutrient problem: real NOAA and NASA observations, a verifiable advection-diffusion transport model, and side-by-side treatment scenarios.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center gap-3">
+            <button className="btn btn-primary !px-5 !py-3 text-base" onClick={startDemo} disabled={demoBusy} data-testid="start-demo">
+              {demoBusy ? 'Signing in...' : 'Start live demo'}
+            </button>
+            <span className="text-[12px] text-[var(--hs-dim)]">Signs in as the Analyst sample role; a short guide walks you through the real app.</span>
+          </div>
+          {demoErr && <p className="mt-2 text-sm text-rose-300">{demoErr}</p>}
+          <div className="mt-6 max-w-2xl">
+            <div className="eyebrow mb-2">Or pick a sample role</div>
+            <DemoLoginButtons onDone={() => nav('/home')} />
+          </div>
+          <p className="mt-6 text-[11px] text-[var(--hs-faint)]">
+            Educational transport proxy, not a forecast or a drinking-water safety tool. Runs fully offline. <Link to="/intro" className="underline hover:text-white" data-testid="replay-intro">Play the intro</Link>
+          </p>
+        </div>
+        <PlumeSnapshot />
+      </div>
+    </div>
+  )
+}
+
+/** Optional cinematic intro (replay only: /intro). */
+function IntroLanding() {
   const session = useSession()
   const region = useRegion(!!session.data)
   const nav = useNavigate()
@@ -77,7 +186,6 @@ export default function Landing() {
         setCsrf(s.csrf_token)
         qc.setQueryData(['session'], s)
       }
-      sessionStorage.setItem('hs.introSeen', '1')
       useDemo.getState().start()
       nav('/home')
     } catch (e) {
@@ -87,10 +195,7 @@ export default function Landing() {
     }
   }
 
-  const finish = () => {
-    sessionStorage.setItem('hs.introSeen', '1')
-    nav('/mission')
-  }
+  const finish = () => nav(session.data ? '/mission' : '/')
 
   const enter = () => {
     const map = mapRef.current
@@ -133,7 +238,7 @@ export default function Landing() {
                   <button className="btn btn-primary !px-5 !py-3 text-base" onClick={startDemo} disabled={demoBusy} data-testid="start-demo">
                     Start live demo
                   </button>
-                  <button className="btn !px-4 !py-3" onClick={() => (sessionStorage.setItem('hs.introSeen', '1'), nav('/home'))} data-testid="open-console">
+                  <button className="btn !px-4 !py-3" onClick={() => nav('/home')} data-testid="open-console">
                     Operator console
                   </button>
                   <button className="btn !px-4 !py-3" onClick={enter} disabled={!region.data && gl} data-testid="enter">
@@ -172,7 +277,7 @@ export default function Landing() {
           )}
         </div>
       )}
-      <button className="btn absolute right-4 top-4 !py-1 text-xs" onClick={finish} disabled={!session.data} data-testid="skip" aria-label="Skip intro" title={session.data ? "Go straight to Mission Control" : "Choose a sample role first"}>
+      <button className="btn absolute right-4 top-4 !py-1 text-xs" onClick={finish} data-testid="skip" aria-label="Skip intro" title={session.data ? 'Go straight to Mission Control' : 'Back to the start page'}>
         Skip intro
       </button>
     </div>

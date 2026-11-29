@@ -5,6 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import type { Region, SourceParams, Station } from '../lib/api'
 import { concToT, LUT_INFERNO, lutCss, paintField } from '../lib/colormap'
 import { useApp, type ViewKey } from '../lib/store'
+import { particleBudget, useMotion } from '../lib/motion'
 import { buildStyle } from './style'
 import { ParticleLayer } from './ParticleLayer'
 import { Fallback2D } from './Fallback2D'
@@ -59,7 +60,12 @@ export interface MapViewProps {
   label?: string
   /** Offer the 3-D extruded-column view (driven by the store's view3d flag). */
   allow3d?: boolean
+  /** false: no on-map attribution control; the page shows MAP_ATTRIBUTION in its own panel instead. */
+  attribution?: boolean
 }
+
+/** Credits for the bundled basemap sources (also set on the style sources). */
+export const MAP_ATTRIBUTION = 'Natural Earth · NASA Blue Marble NG (GIBS) · MapLibre'
 
 /** 3-D columns: 2 x 2 blocks of solver cells, at most ~8 updates per second. Lower resolution, never faked. */
 export const BLOCK_3D = 2
@@ -141,10 +147,11 @@ function zoomFor(z: number, width: number, compact?: boolean) {
   return z + Math.max(-2, Math.min(0, Math.log2(width / (compact ? 800 : 1000))))
 }
 
-function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, initialView = 'western_basin', onStationClick, onSourceClick, onMap, syncWith, compact, label, allow3d }: MapViewProps) {
+function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, initialView = 'western_basin', onStationClick, onSourceClick, onMap, syncWith, compact, label, allow3d, attribution = true }: MapViewProps) {
   const el = useRef<HTMLDivElement>(null)
   const mapRef = useRef<MlMap | null>(null)
   const particles = useRef<ParticleLayer | null>(null)
+  const offscreen = useRef(false)
   const getFieldRef = useRef(getField)
   const flowRef = useRef(flow)
   flowRef.current = flow
@@ -167,7 +174,7 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
       pitch: v.pitch,
       bearing: v.bearing,
       maxPitch: 70,
-      attributionControl: { compact: true },
+      attributionControl: attribution ? { compact: true } : false,
       canvasContextAttributes: { antialias: true, preserveDrawingBuffer: false },
       fadeDuration: 0,
     })
@@ -182,6 +189,7 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
     const clip = buildClip(region, canvas.width, canvas.height)
     let image: ImageData | undefined
     let raf = 0
+    let idleTimer = 0
     let lastKey: string | null = null
     let lastField: Float32Array | null = null
     const mask = regionMask(region)
@@ -194,7 +202,8 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
       map.addSource('field', {
         type: 'canvas',
         canvas,
-        animate: true,
+        // not animated: the texture is re-uploaded only when the painted field changes (see uploadField)
+        animate: false,
         coordinates: [
           [b.lon_min, b.lat_max],
           [b.lon_max, b.lat_max],
@@ -215,7 +224,25 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
       }
       setLoaded(true)
       onMap?.(map)
+      const fieldSrc = map.getSource('field') as CanvasSource
+      let uploadRenders = 0
+      const onRender = () => {
+        // count only renders where the source has its texture (before its tiles exist, prepare() is a no-op)
+        if (uploadRenders > 0 && (fieldSrc as unknown as { texture?: unknown }).texture && --uploadRenders === 0) fieldSrc.pause()
+      }
+      map.on('render', onRender)
+      // play() makes the next renders re-upload the canvas; pause() after two renders does a final upload and stops
+      const uploadField = () => {
+        uploadRenders = 3
+        fieldSrc.play()
+        particles.current?.wake()
+      }
       const tick = () => {
+        // off-screen or hidden tab: check four times a second instead of every frame
+        if (offscreen.current) {
+          idleTimer = window.setTimeout(() => (raf = requestAnimationFrame(tick)), 250)
+          return
+        }
         const sample = getFieldRef.current?.() ?? null
         const key = sample ? `${modeRef.current}:${sample.key}` : null
         if (key !== lastKey) {
@@ -229,6 +256,7 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
           } else ctx.clearRect(0, 0, canvas.width, canvas.height)
           lastField = modeRef.current === 'conc' ? f : null
           pending3d = true
+          uploadField()
         }
         if (allow3d) {
           const want = useApp.getState().view3d && useApp.getState().layers.concentration
@@ -254,6 +282,7 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
     })
     return () => {
       cancelAnimationFrame(raf)
+      window.clearTimeout(idleTimer)
       ;(map.getSource('field') as CanvasSource | undefined)?.pause?.()
       map.remove()
       mapRef.current = null
@@ -272,7 +301,11 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
     const f = flowRef.current!
     if (!particles.current) {
       const { nx, ny } = region.grid
-      const pl = new ParticleLayer({ mask: regionMask(region), nx, ny, bounds: region.bounds, dx: region.grid.dx_m, dy: region.grid.dy_m, u: f.u, v: f.v, seed: flowSeed, count: compact ? 1800 : 3500 })
+      const pl = new ParticleLayer({ mask: regionMask(region), nx, ny, bounds: region.bounds, dx: region.grid.dx_m, dy: region.grid.dy_m, u: f.u, v: f.v, seed: flowSeed, count: particleBudget(compact, false) })
+      const motion = useMotion.getState()
+      pl.setCount(particleBudget(compact, motion.lowQuality))
+      pl.frozen = motion.reduceMotion
+      pl.paused = offscreen.current
       const layers = useApp.getState().layers
       pl.showFlow = layers.flow
       pl.visible = layers.flow || layers.concentration
@@ -283,6 +316,43 @@ function MapGL({ region, stations, sources, getField, fieldMode = 'conc', flow, 
   useEffect(() => {
     if (flow && particles.current) particles.current.setFlow(flow.u, flow.v)
   }, [flow?.u, flow?.v, flow, loaded])
+
+  // quality auto-degrade + reduced motion
+  useEffect(
+    () =>
+      useMotion.subscribe((m, prev) => {
+        const pl = particles.current
+        if (!pl) return
+        if (m.lowQuality !== prev.lowQuality) pl.setCount(particleBudget(compact, m.lowQuality))
+        if (m.reduceMotion !== prev.reduceMotion) {
+          pl.frozen = m.reduceMotion
+          pl.wake()
+        }
+      }),
+    [compact],
+  )
+
+  // pause the particle loop while the map is scrolled out of view or the tab is hidden
+  useEffect(() => {
+    const node = el.current
+    if (!node) return
+    let visible = true
+    const apply = () => {
+      offscreen.current = !visible || document.visibilityState === 'hidden'
+      const pl = particles.current
+      if (!pl) return
+      const was = pl.paused
+      pl.paused = offscreen.current
+      if (was && !pl.paused) pl.wake()
+    }
+    const io = typeof IntersectionObserver !== 'undefined' ? new IntersectionObserver((e) => ((visible = e[0]?.isIntersecting ?? true), apply())) : null
+    io?.observe(node)
+    document.addEventListener('visibilitychange', apply)
+    return () => {
+      io?.disconnect()
+      document.removeEventListener('visibilitychange', apply)
+    }
+  }, [])
 
   // layer visibility + view requests from the global store (no React re-render per frame)
   useEffect(() => {

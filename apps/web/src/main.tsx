@@ -40,6 +40,7 @@ createRoot(document.getElementById('root')!).render(
         <Suspense fallback={<Loading />}>
           <Routes>
             <Route path="/" element={<Landing />} />
+            <Route path="/intro" element={<Landing intro />} />
             <Route path="/home" element={<Shell><Home /></Shell>} />
             <Route path="/mission" element={<Shell><Mission /></Shell>} />
             <Route path="/brief" element={<Shell><Brief /></Shell>} />

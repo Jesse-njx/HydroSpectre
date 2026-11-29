@@ -223,9 +223,9 @@ export function ParamPanel({
               </option>
             ))}
           </select>
-          <p className="mt-1 text-[10px] leading-snug text-[var(--hs-faint)]">
+          <p className="mt-1 text-[10px] leading-snug text-[var(--hs-faint)]" title={draft.initial_condition_id ? 'Satellite-derived start: C0 = chl-a / 10 (mg m-3 to RU) on water cells; cloud gaps start at 0. A visual analogue, not a calibrated nutrient field.' : undefined}>
             {draft.initial_condition_id
-              ? 'Satellite-derived start: C0 = chl-a / 10 (mg m-3 to RU) on water cells; cloud gaps start at 0. A visual analogue, not a calibrated nutrient field.'
+              ? 'C0 = chl-a / 10 on water cells (visual analogue, not calibrated).'
               : 'Start from zero, so every unit of RU comes from the sources you set.'}
           </p>
         </div>
